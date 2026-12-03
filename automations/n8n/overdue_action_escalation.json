@@ -1,0 +1,229 @@
+{
+  "name": "CXPilot - overdue action reminders and escalation",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "17 8 * * 1-5"
+            }
+          ]
+        }
+      },
+      "name": "Weekdays 08:17",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        200,
+        200
+      ]
+    },
+    {
+      "parameters": {},
+      "name": "Run manually",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        200,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a1",
+              "name": "api_url",
+              "value": "http://localhost:8000",
+              "type": "string"
+            },
+            {
+              "id": "a2",
+              "name": "workspace",
+              "value": "demo",
+              "type": "string"
+            },
+            {
+              "id": "a3",
+              "name": "notify_webhook_url",
+              "value": "https://hooks.example.com/replace-me",
+              "type": "string"
+            },
+            {
+              "id": "a4",
+              "name": "escalate_after_days",
+              "value": 7,
+              "type": "number"
+            },
+            {
+              "id": "a5",
+              "name": "app_url",
+              "value": "http://localhost:8501",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "name": "Config",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        440,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $('Config').first().json.api_url }}/workspaces/{{ $('Config').first().json.workspace }}/actions/overdue-report?escalate_after_days={{ $('Config').first().json.escalate_after_days }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {}
+      },
+      "name": "Get overdue report",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        680,
+        300
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "cxpilot-api-key",
+          "name": "CXPilot API key"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// One item per action that needs a notification now (the API applies the cooldown).\nconst cfg = $('Config').first().json;\nconst out = [];\nfor (const a of $input.first().json.items) {\n  if (!a.notify) continue;\n  const who = a.owner || 'unassigned (' + a.department + ')';\n  const head = a.level === 'escalation'\n    ? `:rotating_light: ESCALATION: action ${a.action_id} is ${a.days_overdue} days overdue`\n    : `:alarm_clock: Reminder: action ${a.action_id} is ${a.days_overdue} day(s) overdue`;\n  const text = `${head}\\n*${a.title}*\\nOwner: ${who} \u00b7 priority ${a.priority} \u00b7 status ${a.status} \u00b7 due ${a.due_date}\\nOpen CXPilot: ${cfg.app_url} (Actions page)`;\n  out.push({ json: { ...a, text } });\n}\nreturn out;"
+      },
+      "name": "Build messages",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        920,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Config').first().json.notify_webhook_url }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ text: $json.text }) }}",
+        "options": {}
+      },
+      "name": "Send notification",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1160,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Config').first().json.api_url }}/workspaces/{{ $('Config').first().json.workspace }}/actions/{{ $('Build messages').item.json.action_id }}/events",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {},
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ event_type: $('Build messages').item.json.event_type, actor: 'n8n', notes: $('Build messages').item.json.level + ' sent: ' + $('Build messages').item.json.days_overdue + ' days overdue' }) }}"
+      },
+      "name": "Log in audit trail",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1400,
+        300
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "cxpilot-api-key",
+          "name": "CXPilot API key"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Weekdays 08:17": {
+      "main": [
+        [
+          {
+            "node": "Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run manually": {
+      "main": [
+        [
+          {
+            "node": "Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Config": {
+      "main": [
+        [
+          {
+            "node": "Get overdue report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get overdue report": {
+      "main": [
+        [
+          {
+            "node": "Build messages",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build messages": {
+      "main": [
+        [
+          {
+            "node": "Send notification",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send notification": {
+      "main": [
+        [
+          {
+            "node": "Log in audit trail",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "active": false,
+  "id": "cxpilotOverdue01"
+}

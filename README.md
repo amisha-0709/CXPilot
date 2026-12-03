@@ -19,7 +19,8 @@ Product Launch Pulse reports and trackable actions.
 | Launch Pulse: first N days vs age-matched category peers, ok / no-baseline / insufficient-data states, investigation hand-off | Implemented, tested; run on the demo workspace ([details](docs/launch_pulse.md)) |
 | HTTP API (FastAPI, API-key auth) and web app (Streamlit): overview, alerts, Launch Pulse, topics, investigations with approve/reject, action tracker, CSV import | Implemented, tested (API); UI checked against the demo workspace ([details](docs/web_app.md)) |
 | CSV import: column aliases, validation with per-row reasons, cleaning, language ID, idempotent loads, embedding + tagging | Implemented, tested |
-| n8n/Make workflows, live connectors | Not started |
+| Automations: n8n overdue-action reminders/escalation and weekly alert digest (run end to end in n8n); Make Drive → CSV import → Sheets blueprint (not yet imported into Make) | Implemented ([details](docs/automations.md)) |
+| Mock connector with planted defects (ground-truth scenario for alerts and Launch Pulse); live connectors | Mock implemented, tested; live connectors not started |
 
 - [Research report](docs/research/research_report.md): competitors, data rights, API feasibility, methods, risks, proposed MVP
 - [Data sources](docs/data_sources.md): what the demo data is, how to build it, schema mapping, limitations
@@ -28,6 +29,7 @@ Product Launch Pulse reports and trackable actions.
 - [Topics, trends and alerts](docs/topics_and_alerts.md): taxonomy, tagger accuracy, alert test and rules
 - [Launch Pulse](docs/launch_pulse.md): age-matched baseline, report states, tests
 - [API and web app](docs/web_app.md): running it, endpoints, CSV format
+- [Automations and connectors](docs/automations.md): n8n and Make workflows, mock connector, ground-truth results
 - [Development environment](docs/development_environment.md): cloud environment, Postgres + pgvector, network and secrets
 
 ## Quick start
