@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from functools import lru_cache
 
+from pydantic import AliasChoices, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -21,10 +22,14 @@ class Settings(BaseSettings):
     embedding_dim: int = 384
     embedding_batch_size: int = 32  # measured fastest on CPU
 
-    # LLM provider: "anthropic" (Claude API, needs ANTHROPIC_API_KEY), "openrouter" (any
-    # OpenAI-compatible endpoint), or "auto" = anthropic when ANTHROPIC_API_KEY is set.
+    # LLM provider: "anthropic" (Claude API, needs a Claude API key), "openrouter" (any
+    # OpenAI-compatible endpoint), or "auto" = anthropic when a Claude API key is set.
     llm_provider: str = "auto"
-    anthropic_api_key: str | None = None
+    # Claude Code cloud sessions reserve ANTHROPIC_API_KEY for their own login and do not pass
+    # it to commands, so CXPILOT_ANTHROPIC_API_KEY is accepted too (checked first).
+    anthropic_api_key: str | None = Field(
+        default=None, validation_alias=AliasChoices("CXPILOT_ANTHROPIC_API_KEY", "ANTHROPIC_API_KEY")
+    )
     anthropic_model: str = "claude-haiku-5-5"
 
     # OpenAI-compatible endpoint (OpenRouter by default). In the cloud environment the

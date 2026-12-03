@@ -42,12 +42,13 @@ python scripts/investigate.py --resume INV-xxxx --approve --reviewer you@company
 python scripts/investigate.py --show INV-xxxx
 ```
 LLM providers (LangChain chat models, structured output via tool calling):
-- **Claude API** (`langchain-anthropic`): used when `ANTHROPIC_API_KEY` is set. Default model `claude-haiku-5-5`
+- **Claude API** (`langchain-anthropic`): used when `CXPILOT_ANTHROPIC_API_KEY` or `ANTHROPIC_API_KEY` is set. Default model `claude-haiku-5-5`
   (`ANTHROPIC_MODEL` to change).
 - **OpenRouter / any OpenAI-compatible endpoint** (`langchain-openai`): used otherwise (`LLM_BASE_URL`, `LLM_MODEL`;
   default `anthropic/claude-haiku-5.5`).
 - `LLM_PROVIDER=anthropic|openrouter` forces one.
 
 Review excerpts are sent to the configured provider. Use a provider and plan whose data terms you accept, and
-never send confidential customer data without permission. In the cloud environment, a Claude API key can only be
-an environment variable (`ANTHROPIC_API_KEY`); it is visible to everyone who uses that environment.
+never send confidential customer data without permission. In a Claude Code cloud environment, a Claude API key can only be
+an environment variable, and it must be named `CXPILOT_ANTHROPIC_API_KEY`: the session reserves `ANTHROPIC_API_KEY`
+for its own login and does not pass it to commands. The variable is visible to everyone who uses that environment.
