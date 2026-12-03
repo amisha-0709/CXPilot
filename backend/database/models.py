@@ -299,6 +299,8 @@ class Alert(Base):
     tests_in_run: Mapped[int] = mapped_column(Integer)
     test: Mapped[str] = mapped_column(String(100))
     tagger_version: Mapped[str] = mapped_column(String(100))
+    # Last as-of month in which this issue still tested significant (the alert's episode).
+    last_significant_as_of: Mapped[date | None] = mapped_column(Date)
     status: Mapped[str] = mapped_column(String(20), default="open")
     investigation_id: Mapped[str | None] = mapped_column(String(64))
     evidence_review_ids: Mapped[list[str]] = mapped_column(ARRAY(String(100)), default=list)

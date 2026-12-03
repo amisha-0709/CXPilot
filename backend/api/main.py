@@ -80,7 +80,7 @@ REVIEW_FIELDS = ("review_id", "product_id", "product_name", "rating", "review_da
 ALERT_FIELDS = (
     "alert_id", "as_of", "scope_type", "scope_id", "scope_label", "topic", "recent_from", "baseline_from",
     "recent_reviews", "recent_mentions", "baseline_reviews", "baseline_mentions", "recent_rate", "baseline_rate",
-    "rate_ratio", "p_value", "q_value", "tests_in_run", "test", "tagger_version", "status", "investigation_id",
+    "rate_ratio", "p_value", "q_value", "tests_in_run", "test", "tagger_version", "last_significant_as_of", "status", "investigation_id",
     "evidence_review_ids", "created_at",
 )
 ACTION_FIELDS = (
@@ -279,16 +279,19 @@ def alert_status(alert_id: str, body: StatusChange, ws: str = Depends(workspace)
 # ------------------------------------------------------------------ investigations
 
 
-def _run_investigation(svc: Services, ws: str, investigation_id: str, question: str, scope: InvestigationScope | None) -> None:
+def _run_investigation(
+    svc: Services, ws: str, investigation_id: str, question: str, scope: InvestigationScope | None, signal: dict | None = None
+) -> None:
     from backend.agents.investigation import postgres_checkpointer, start_investigation
 
     with postgres_checkpointer(svc.database_url) as cp:
-        start_investigation(svc.investigation_deps(), cp, workspace_id=ws, question=question, scope=scope, investigation_id=investigation_id)
+        start_investigation(svc.investigation_deps(), cp, workspace_id=ws, question=question, scope=scope,
+                            investigation_id=investigation_id, signal=signal)
 
 
 def _queue_investigation(
     bg: BackgroundTasks, svc: Services, session: Session, ws: str, question: str, scope: InvestigationScope | None,
-    on_queued=None,
+    on_queued=None, signal: dict | None = None,
 ) -> str:
     investigation_id = f"INV-{uuid.uuid4().hex[:10]}"
     # Row created now so the id is visible immediately; the graph's start node updates it.
@@ -302,7 +305,7 @@ def _queue_investigation(
         on_queued(investigation_id)
     # Commit before the background run starts: it writes the same rows from its own sessions.
     session.commit()
-    bg.add_task(_run_investigation, svc, ws, investigation_id, question, scope)
+    bg.add_task(_run_investigation, svc, ws, investigation_id, question, scope, signal)
     return investigation_id
 
 
@@ -330,6 +333,7 @@ def alert_investigate(
     inv = _queue_investigation(
         bg, svc, session, ws, question, scope,
         on_queued=lambda i: alert_service.set_status(session, ws, alert_id, "investigating", investigation_id=i),
+        signal=alert_service.investigation_signal(a),
     )
     return {"investigation_id": inv, "status": "running"}
 
@@ -526,7 +530,10 @@ def pulse_investigate(
     if body.topic not in TOPIC_BY_KEY:
         raise HTTPException(422, f"unknown topic {body.topic}")
     question, scope = launch_pulse.investigation_request(r, body.topic)
-    inv = _queue_investigation(bg, svc, session, ws, question, scope, on_queued=lambda i: setattr(r, "investigation_id", i))
+    inv = _queue_investigation(
+        bg, svc, session, ws, question, scope, on_queued=lambda i: setattr(r, "investigation_id", i),
+        signal=launch_pulse.investigation_signal(r, body.topic),
+    )
     return {"investigation_id": inv, "status": "running"}
 
 
