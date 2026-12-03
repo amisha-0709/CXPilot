@@ -5,10 +5,24 @@ CXPilot turns English-language customer reviews into evidence-backed insights, e
 Product Launch Pulse reports and trackable actions.
 
 ## Status
-**Pre-build: research and MVP scoping.** No application code yet.
+**Early build: data foundation.** Features are listed only once they run and are tested.
+
+| Area | Status |
+|---|---|
+| Unified review and product schema (Pydantic) | Implemented, tested |
+| Amazon Reviews 2023 sample builder: product selection, sampling, cleaning, language ID, quality flags | Implemented, tested |
+| Database, API, analytics, UI, workflows, connectors | Not started |
 
 - [Research report](docs/research/research_report.md): competitors, data rights, API feasibility, methods, risks, proposed MVP
+- [Data sources](docs/data_sources.md): what the demo data is, how to build it, schema mapping, limitations
 - [Development environment](docs/development_environment.md): cloud environment, Postgres + pgvector, network and secrets
+
+## Quick start
+```bash
+pip install -r requirements.txt
+pytest
+python scripts/build_amazon_sample.py --max-lines 200000   # quick dev sample
+```
 
 ## Data usage
 The MVP demo uses the **Amazon Reviews 2023** dataset (McAuley Lab, UCSD) for research and portfolio purposes only.
