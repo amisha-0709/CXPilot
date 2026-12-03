@@ -17,6 +17,8 @@ class Settings(BaseSettings):
 
     database_url: str = "postgresql+psycopg:///cxpilot?host=/var/run/postgresql"
     cxpilot_env: str = "development"
+    # Shared secret for the HTTP API (header X-API-Key). Unset = no auth, for local development only.
+    cxpilot_api_key: str | None = None
 
     embedding_model: str = "sentence-transformers/all-MiniLM-L6-v2"
     embedding_dim: int = 384
