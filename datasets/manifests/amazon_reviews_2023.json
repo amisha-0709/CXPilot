@@ -1,0 +1,80 @@
+{
+  "dataset_id": "amazon_reviews_2023",
+  "name": "Amazon Reviews 2023",
+  "publisher": "McAuley Lab, UC San Diego",
+  "homepage": "https://amazon-reviews-2023.github.io/",
+  "hosting": "https://huggingface.co/datasets/McAuley-Lab/Amazon-Reviews-2023",
+  "citation": "Hou, Y., Li, J., He, Z., Yan, A., Chen, X., & McAuley, J. (2024). Bridging Language and Items for Retrieval and Recommendation. arXiv:2403.03952.",
+  "coverage": "Amazon.com reviews, May 1996 to Sep 2023 (category files used here end earlier; see import summary)",
+  "rights": {
+    "licence": "none assigned",
+    "statement": "The authors state they are 'not in a position to assign a license to this dataset or dictate the terms of its usage' and that it is made available primarily for research purposes.",
+    "statement_source": "https://huggingface.co/datasets/McAuley-Lab/Amazon-Reviews-2023/discussions/1",
+    "permitted_use_in_cxpilot": "Research and non-commercial portfolio demonstration only",
+    "redistribution": "Not permitted by CXPilot. Raw and processed review data must never be committed; this manifest and the build script are the reproducible record.",
+    "commercial_use": "Not permitted by CXPilot without separately resolving rights"
+  },
+  "privacy": {
+    "reviewer_ids": "Source user_id is replaced by a truncated SHA-256 hash (reviewer_hash); the raw id is not stored.",
+    "country": "Not provided by the source; left null. Country is never inferred from language."
+  },
+  "files": {
+    "reviews_url": "https://huggingface.co/datasets/McAuley-Lab/Amazon-Reviews-2023/resolve/main/raw/review_categories/{category}.jsonl",
+    "meta_url": "https://huggingface.co/datasets/McAuley-Lab/Amazon-Reviews-2023/resolve/main/raw/meta_categories/meta_{category}.jsonl"
+  },
+  "sampling": {
+    "method": "Select the most-reviewed products per segment from the product metadata, then read the whole review file, count each selected product's actual review records, and keep a deterministic hash-based sample capped per product so time coverage stays uniform.",
+    "products_per_segment": 20,
+    "min_source_rating_count": 300,
+    "max_reviews_per_product": 1500,
+    "exclude_title_terms": ["renewed", "refurbished", "pre-owned", "used -"],
+    "seed": "cxpilot-amz23-v1"
+  },
+  "segments": [
+    {
+      "segment": "laptops",
+      "category_file": "Electronics",
+      "path_prefixes": [["Electronics", "Computers & Accessories", "Computers & Tablets", "Laptops"]]
+    },
+    {
+      "segment": "tablets",
+      "category_file": "Electronics",
+      "path_prefixes": [["Electronics", "Computers & Accessories", "Computers & Tablets", "Tablets"]]
+    },
+    {
+      "segment": "headphones",
+      "category_file": "Electronics",
+      "path_prefixes": [["Electronics", "Headphones, Earbuds & Accessories", "Headphones & Earbuds"]]
+    },
+    {
+      "segment": "smartwatches",
+      "category_file": "Electronics",
+      "path_prefixes": [["Electronics", "Wearable Technology", "Smartwatches"]]
+    },
+    {
+      "segment": "computer_peripherals",
+      "category_file": "Electronics",
+      "path_prefixes": [["Electronics", "Computers & Accessories", "Computer Accessories & Peripherals", "Keyboards, Mice & Accessories"]]
+    },
+    {
+      "segment": "smartphones",
+      "category_file": "Cell_Phones_and_Accessories",
+      "path_prefixes": [["Cell Phones & Accessories", "Cell Phones"]]
+    },
+    {
+      "segment": "phone_chargers",
+      "category_file": "Cell_Phones_and_Accessories",
+      "path_prefixes": [["Cell Phones & Accessories", "Accessories", "Chargers & Power Adapters"]]
+    },
+    {
+      "segment": "home_appliances",
+      "category_file": "Appliances",
+      "path_prefixes": [
+        ["Appliances", "Refrigerators, Freezers & Ice Makers"],
+        ["Appliances", "Laundry Appliances"],
+        ["Appliances", "Ranges, Ovens & Cooktops"],
+        ["Appliances", "Dishwashers"]
+      ]
+    }
+  ]
+}
