@@ -1,0 +1,6 @@
+# Data foundation (Workstream 2). Later workstreams add their own dependencies.
+pandas>=2.2
+pyarrow>=17
+pydantic>=2.8
+lingua-language-detector>=2.0
+pytest>=8.3
