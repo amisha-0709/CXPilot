@@ -190,6 +190,16 @@ def test_alert_fires_for_rising_product_only_and_links_investigation(db_engine, 
     assert scope.product_ids == ["p1"] and scope.date_from == date(2022, 1, 1) and scope.date_to == date(2022, 4, 1)
 
 
+def test_ongoing_issue_is_continuing_not_new(db_engine, noisy_workspace):
+    ws, _ = noisy_workspace
+    rules = AlertRules(min_recent_reviews=40, min_baseline_reviews=100, min_recent_mentions=5)
+    with session_scope(db_engine) as s:
+        run_alerts(s, ws, date(2022, 3, 1), tagger_version="test-loud", rules=rules)
+        run = run_alerts(s, ws, date(2022, 4, 1), tagger_version="test-loud", rules=rules)
+    assert ("product", "p1", "noise") in run.continuing
+    assert not any(a.scope_id == "p1" for a in run.alerts)
+
+
 def test_no_baseline_means_no_test(db_engine, noisy_workspace):
     ws, _ = noisy_workspace
     with session_scope(db_engine) as s:

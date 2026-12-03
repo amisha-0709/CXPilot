@@ -55,7 +55,7 @@ def cmd_run(args, rules: AlertRules) -> None:
         print(
             f"as of {r.as_of}: recent {r.recent_from}→{r.as_of}, baseline {r.baseline_from}→{r.recent_from} · "
             f"{r.pairs_tested} scope×topic pairs tested, {r.pairs_insufficient_data} scopes with too few reviews · "
-            f"{len(r.alerts)} alert(s)"
+            f"{len(r.alerts)} new alert(s), {len(r.continuing)} continuing"
         )
         for a in r.alerts:
             print(line(a))
@@ -68,7 +68,8 @@ def cmd_scan(args, rules: AlertRules) -> None:
         with session_scope() as s:
             r = run_alerts(s, args.workspace, cur, tagger_version=version, rules=rules)
             total += len(r.alerts)
-            print(f"{cur:%Y-%m}: {r.pairs_tested:4d} tested, {len(r.alerts)} alert(s)")
+            cont = f", {len(r.continuing)} continuing" if r.continuing else ""
+            print(f"{cur:%Y-%m}: {r.pairs_tested:4d} tested, {len(r.alerts)} new alert(s){cont}")
             for a in r.alerts:
                 print("  " + line(a).replace("\n", "\n  "))
         cur = add_months(cur, 1)

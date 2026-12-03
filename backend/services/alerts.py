@@ -82,6 +82,8 @@ class RunSummary:
     pairs_tested: int = 0
     pairs_insufficient_data: int = 0
     alerts: list[Alert] = field(default_factory=list)
+    # significant again, but already alerted within the last recent_months: not a new alert
+    continuing: list[tuple[str, str, str]] = field(default_factory=list)
     rules: dict = field(default_factory=dict)
 
 
@@ -229,7 +231,8 @@ def run_alerts(
     session: Session, workspace_id: str, as_of: date, *, tagger_version: str, rules: AlertRules = AlertRules()
 ) -> RunSummary:
     """Detect and store alerts for one as-of date. Re-running the same date keeps existing
-    alerts (and their status) unchanged."""
+    alerts (and their status) unchanged. An issue already alerted in the previous
+    ``recent_months`` months is reported as continuing, not as a new alert."""
     as_of = as_of.replace(day=1)
     recent_from = add_months(as_of, -rules.recent_months)
     summary = RunSummary(as_of, recent_from, add_months(recent_from, -rules.baseline_months), rules=asdict(rules))
@@ -238,6 +241,19 @@ def run_alerts(
     labels = _scope_labels(session, workspace_id)
     for p in sorted(alerting, key=lambda p: (p.q_value, -p.rate_ratio)):
         alert_id = _alert_id(workspace_id, as_of, p)
+        earlier = session.scalar(
+            select(Alert.alert_id).where(
+                Alert.workspace_id == workspace_id,
+                Alert.scope_type == p.scope_type,
+                Alert.scope_id == p.scope_id,
+                Alert.topic == p.topic,
+                Alert.as_of >= add_months(as_of, -rules.recent_months),
+                Alert.as_of < as_of,
+            ).limit(1)
+        )
+        if earlier:
+            summary.continuing.append((p.scope_type, p.scope_id, p.topic))
+            continue
         session.execute(
             pg_insert(Alert)
             .values(
