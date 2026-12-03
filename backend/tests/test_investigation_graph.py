@@ -342,6 +342,7 @@ def test_llm_provider_selection(monkeypatch):
     from backend.config.settings import Settings
 
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    monkeypatch.delenv("CXPILOT_ANTHROPIC_API_KEY", raising=False)
     monkeypatch.delenv("LLM_PROVIDER", raising=False)
     s = Settings(_env_file=None)
     assert s.resolved_llm_provider == "openrouter" and s.default_llm_model == s.llm_model
