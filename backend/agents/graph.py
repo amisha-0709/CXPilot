@@ -75,22 +75,27 @@ class InvestigationDeps:
 # --------------------------------------------------------------------- helpers
 
 
+_TRANSIENT_PROVIDER_ERRORS = (
+    "APITimeoutError", "APIConnectionError", "RateLimitError", "InternalServerError",
+    "OverloadedError", "ServiceUnavailableError", "GatewayTimeoutError",
+)
+
+
 def is_transient_llm_error(exc: BaseException) -> bool:
     """Retry timeouts, dropped connections, rate limits, provider 5xx and malformed
     structured output. Programming and validation errors fail immediately."""
-    import openai
     from langchain_core.exceptions import OutputParserException
 
-    transient = (
-        TimeoutError,
-        ConnectionError,
-        openai.APITimeoutError,
-        openai.APIConnectionError,
-        openai.RateLimitError,
-        openai.InternalServerError,
-        OutputParserException,
-    )
-    return isinstance(exc, transient)
+    transient: list[type[BaseException]] = [TimeoutError, ConnectionError, OutputParserException]
+    for module_name in ("openai", "anthropic"):
+        try:
+            mod = __import__(module_name)
+        except ImportError:
+            continue
+        for name in _TRANSIENT_PROVIDER_ERRORS:
+            if isinstance(getattr(mod, name, None), type):
+                transient.append(getattr(mod, name))
+    return isinstance(exc, tuple(transient))
 
 
 _NUMBER = re.compile(r"(?<![A-Za-z])(\d+(?:\.\d+)?)(%?)")
