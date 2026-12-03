@@ -13,7 +13,7 @@ Product Launch Pulse reports and trackable actions.
 | Amazon Reviews 2023 sample builder: product selection, sampling, cleaning, language ID, quality flags | Implemented, tested |
 | Postgres + pgvector storage with workspace isolation and import provenance (Alembic) | Implemented, tested |
 | Evidence retrieval: passage embeddings, hybrid vector + keyword search, cross-encoder rerank | Implemented, tested |
-| LangGraph investigation: plan → retrieve → analyze → verify → human approval (Postgres checkpoints) → action + audit trail | Implemented, tested with fake LLMs; live LLM run blocked on provider credits |
+| LangGraph investigation: plan → retrieve → analyze → verify → human approval (Postgres checkpoints) → action + audit trail | Implemented, tested with fake LLMs; live end-to-end run with the Claude API (`claude-haiku-5-5`) on the demo workspace |
 | Analytics (aspects, themes, emerging issues), API, UI, n8n/Make workflows, connectors | Not started |
 
 - [Research report](docs/research/research_report.md): competitors, data rights, API feasibility, methods, risks, proposed MVP

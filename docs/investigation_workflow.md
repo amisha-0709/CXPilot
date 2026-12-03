@@ -13,10 +13,10 @@ start → plan → retrieve ─┬─(no relevant evidence)→ insufficient ─�
 |---|---|---|
 | start | SQL | Creates the `investigations` row (idempotent) |
 | plan | **LLM** (LangChain structured output) | Turns the question into 1–3 search phrases, a segment, products, dates and a rating focus. Unknown product ids and segments are discarded; explicit user filters override the planner. |
-| retrieve | Python + SQL | Computes **deterministic scope statistics** (review count, products, date range, rating distribution, share of 1–3★ reviews). Runs hybrid search + rerank per phrase, keeps the best passage per review, drops low-relevance hits, labels evidence E1…En. |
+| retrieve | Python + SQL | Computes **deterministic scope statistics** (review count, products, date range, rating distribution, share of 1–3★ reviews). Runs hybrid search + rerank per phrase and drops low-relevance hits. Picks evidence round-robin across the phrases, skipping repeated reviews and near-duplicate excerpts (≥60% word overlap), so one phrasing cannot fill every slot. Labels evidence E1…En, best first. |
 | insufficient | Python | If nothing relevant was found, says so; no LLM analysis runs. |
 | analyze | **LLM** | Writes a summary, findings citing evidence labels, uncertainty, and an optional internal action. |
-| verify | Python | Removes findings with missing or invented citations, and findings with numbers not found in the statistics or the cited text. A percentage must match a computed share or a percentage in the cited text. Removes the action if nothing verified supports it. |
+| verify | Python | Removes findings with missing or invented citations, and findings with numbers not found in the statistics or the cited text. A percentage must match a computed share or a percentage in the cited text. Removes the action if nothing verified supports it. In the summary and uncertainty text, removes any sentence with a number not found in the statistics, an evidence excerpt or the evidence count. |
 | propose | SQL | Creates the action as `pending_approval`, with its evidence review ids, and logs a `proposed` event. |
 | approval | **`interrupt()`** | Pauses the run. The state is checkpointed in Postgres (`langgraph-checkpoint-postgres`). |
 | apply | SQL | On resume, records the reviewer's approve or reject decision in the audit trail. |
