@@ -59,7 +59,7 @@ def _chat(model: str | None = None) -> BaseChatModel:
         return ChatAnthropic(
             model=model or s.anthropic_model,
             **({"api_key": s.anthropic_api_key} if s.anthropic_api_key else {}),
-            temperature=0,
+            # No temperature: current Claude models reject non-default sampling parameters.
             max_tokens=4096,
             timeout=120,
             max_retries=2,
