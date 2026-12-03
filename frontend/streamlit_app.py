@@ -180,9 +180,12 @@ def alerts_page() -> None:
     st.write(f"**{pct(a['recent_rate'])}** of reviews ({a['recent_mentions']}/{a['recent_reviews']}) from {a['recent_from']} to {a['as_of']} "
              f"vs **{pct(a['baseline_rate'])}** ({a['baseline_mentions']}/{a['baseline_reviews']}) in the baseline year · "
              f"×{a['rate_ratio']:.1f} · p={a['p_value']:.2g}, q={a['q_value']:.2g} over {a['tests_in_run']} tests")
+    last = a.get("last_significant_as_of")
+    if last and last > a["as_of"]:
+        st.caption(f"Still significantly elevated in later runs, up to the run as of {last[:7]} (same episode, no new alert).")
     trend = get(f"{W}/topics/{a['topic']}/trend", tuple({
         ("product_id" if a["scope_type"] == "product" else "category"): a["scope_id"], "date_from": a["baseline_from"],
-        "date_to": a["as_of"]}.items()))
+        "date_to": max(a["as_of"], last or a["as_of"])}.items()))
     trend_chart(trend, f"{a['topic_label']}: monthly share of reviews")
     c1, c2 = st.columns(2)
     if a["investigation_id"]:

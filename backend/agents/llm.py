@@ -44,6 +44,9 @@ Rules:
 - Every finding must cite evidence labels (E1, E2...) that directly support it.
 - Do not state any number unless it appears in the STATS block. Do not count evidence items to estimate prevalence:
   the evidence is a search result sample, not a census.
+- STATS.signal, when present, holds the statistics that triggered this investigation (an alert or a launch
+  comparison; shares are fractions, 0.158 = 15.8%). You may quote them. Say whether the evidence is consistent
+  with the signal, or whether the reviews suggest the tagged mentions overstate it (e.g. praise or unrelated text).
 - Describe possible causes as possibilities, never as established facts. Note alternative explanations.
 - If the evidence is weak, mixed or off-topic, say so in `uncertainty` and keep confidence low.
 - Recommend an action only if the evidence shows a problem worth internal follow-up. Actions are internal

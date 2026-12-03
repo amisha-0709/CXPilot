@@ -9,6 +9,16 @@ labels with the cross-validated thresholds and written to
 backend/intelligence/topic_model.json, together with the held-out metrics.
 
     python scripts/evaluate_topics.py --labels data/eval/topic_labels_silver.jsonl [--save]
+
+With --sentence-labels (from ``label_topics.py --sentences``), the sentence tagger
+is trained instead: topic heads and a complaint gate on sentence embeddings,
+topic thresholds chosen on passage-level scores (max over a passage's sentences)
+with folds grouped by review; sentences the gate scores below --gate-threshold
+are not tagged. It is compared with the passage tagger on the same
+held-out passages, and, when the mock workspace is loaded, on the mock
+connector's planted ground truth (praise sentences must not be tagged).
+
+    python scripts/evaluate_topics.py --sentence-labels data/eval/topic_sentence_labels.jsonl [--save]
 """
 
 from __future__ import annotations
@@ -112,13 +122,146 @@ def fit_linear(X: np.ndarray, Y: np.ndarray, C: float) -> tuple[LinearScorer, np
     return LinearScorer(W, b), thr
 
 
+# ------------------------------------------------------------------ sentence tagger
+
+
+def _group_folds(groups: np.ndarray, k: int = 5) -> np.ndarray:
+    return np.array([int(hashlib.md5(g.encode()).hexdigest(), 16) % k for g in groups])
+
+
+def fit_sentence(XS, YS, owner, groups, Yp, C: float, gate_threshold: float | None):
+    """Topic heads on sentences with per-topic thresholds on out-of-fold passage max-scores, plus (when
+    ``gate_threshold`` is set) a complaint gate. Thresholds are fitted without the gate, which only removes
+    sentences it is confident are not complaints."""
+    from sklearn.linear_model import LogisticRegression
+
+    n_pass = Yp.shape[0]
+    fold = _group_folds(groups[owner])
+    anyc = YS.any(axis=1)
+
+    def fit_all(idx):
+        W = np.zeros((len(KEYS), XS.shape[1]), dtype=np.float32)
+        b = np.full(len(KEYS), -20.0, dtype=np.float32)
+        for j in range(len(KEYS)):
+            if YS[idx, j].sum() >= MIN_POSITIVES:
+                clf = LogisticRegression(C=C, class_weight="balanced", max_iter=3000).fit(XS[idx], YS[idx, j])
+                W[j], b[j] = clf.coef_[0], clf.intercept_[0]
+        return TopicTagger(LinearScorer(W, b), np.zeros(len(KEYS)), "tmp", unit="sentence")
+
+    oof = np.zeros((len(XS), len(KEYS)), dtype=np.float32)
+    for f in range(5):
+        oof[fold == f] = fit_all(np.flatnonzero(fold != f)).scores(XS[fold == f])
+    pooled = np.zeros((n_pass, len(KEYS)), dtype=np.float32)
+    np.maximum.at(pooled, owner, oof)
+    thr = np.array([
+        best_threshold(pooled[:, j], Yp[:, j]) if YS[:, j].sum() >= MIN_POSITIVES else np.inf for j in range(len(KEYS))
+    ], dtype=np.float32)
+    tagger = fit_all(np.arange(len(XS)))
+    tagger.thresholds = thr
+    if gate_threshold is not None:
+        g = LogisticRegression(C=C, class_weight="balanced", max_iter=3000).fit(XS, anyc)
+        tagger.gate, tagger.gate_threshold = LinearScorer(g.coef_, g.intercept_), gate_threshold
+    return tagger
+
+
+def mock_check(tagger: TopicTagger, embedder, workspace: str = "mock") -> dict | None:
+    """Planted ground truth from the mock connector: per-topic precision/recall over reviews, and how
+    often a praise-only review gets any complaint topic."""
+    from sqlalchemy import text as sql
+
+    with session_scope() as s:
+        rows = s.execute(sql(
+            "select c.text, c.embedding::text, r.source_payload->'planted_topics' from review_chunks c "
+            "join reviews r using (workspace_id, review_id) where c.workspace_id = :ws and c.chunk_index = 0"
+        ), {"ws": workspace}).all()
+    if not rows:
+        return None
+    X = np.stack([np.asarray(json.loads(e), dtype=np.float32) for _, e, _ in rows])
+    P = tagger.passage_scores([t for t, _, _ in rows], X, embedder) >= tagger.thresholds
+    planted = ["charging", "connectivity", "battery", "comfort_fit", "sound_quality"]
+    Y = np.array([[k in (p or []) for k in KEYS] for _, _, p in rows])
+    praise_only = ~Y.any(axis=1)
+    other = [j for j, k in enumerate(KEYS) if k not in planted]
+    return {
+        "reviews": len(rows),
+        "praise_only_reviews_tagged": round(float(P[praise_only].any(axis=1).mean()), 3),
+        "unplanted_topics_per_100_reviews": round(float(P[:, other].sum() / len(rows) * 100), 1),
+        "planted_topics": {k: prf(P[:, KEYS.index(k)], Y[:, KEYS.index(k)]) for k in planted},
+    }
+
+
+def print_mock(name: str, m: dict | None) -> None:
+    if m is None:
+        print(f"\n{name}: mock workspace not loaded, skipped")
+        return
+    print(f"\n{name} on mock ground truth ({m['reviews']} reviews): praise-only reviews tagged "
+          f"{m['praise_only_reviews_tagged']:.1%}, unplanted topics per 100 reviews {m['unplanted_topics_per_100_reviews']}")
+    for k, v in m["planted_topics"].items():
+        print(f"  {k:18s} P {v['precision']:.2f} R {v['recall']:.2f}  n={v['support']}")
+
+
+def main_sentences(args) -> None:
+    from backend.intelligence.embeddings import get_embedder
+    rows = [json.loads(line) for line in (ROOT / args.sentence_labels).open()]
+    _, Xp_all, _, _ = load(ROOT / args.sentence_labels, args.workspace)  # stored passage embeddings, same order
+    assert len(Xp_all) == len(rows), f"{len(rows) - len(Xp_all)} labelled passages missing from workspace {args.workspace}"
+    embedder = get_embedder()
+    owner = np.array([i for i, r in enumerate(rows) for _ in r["sentences"]])
+    XS = np.asarray(embedder.embed([t for r in rows for t in r["sentences"]]), dtype=np.float32)
+    YS = np.array([[k in ts for k in KEYS] for r in rows for ts in r["sentence_topics"]], dtype=bool)
+    Yp = np.array([[any(k in ts for ts in r["sentence_topics"]) for k in KEYS] for r in rows], dtype=bool)
+    Yp_old = np.array([[k in r["topics"] for k in KEYS] for r in rows], dtype=bool)
+    groups = np.array([r["review_id"] for r in rows])
+    test = np.array([int(hashlib.md5(g.encode()).hexdigest(), 16) % 5 < 2 for g in groups])
+    stest = test[owner]
+    texts = [r["text"] for r in rows]
+    print(f"{len(rows)} passages / {len(XS)} sentences ({(~test).sum()} train / {test.sum()} test passages, split by review); "
+          f"{YS.any(axis=1).mean():.1%} of sentences report a problem")
+
+    # Passage tagger retrained on the train split only (the saved one has seen the test passages).
+    lin, lthr = fit_linear(Xp_all[~test], Yp_old[~test], args.C)
+    passage = TopicTagger(lin, lthr, "passage-train-split")
+    results = {"passage (current approach)": passage}
+    tr_owner_map = -np.ones(len(rows), dtype=int)
+    tr_owner_map[~test] = np.arange((~test).sum())
+    for g in (None, args.gate_threshold):
+        t = fit_sentence(XS[~stest], YS[~stest], tr_owner_map[owner[~stest]], groups[~test], Yp[~test], args.C, g)
+        results["sentence" if g is None else "sentence + complaint gate"] = t
+    summary = {}
+    for name, t in results.items():
+        P = t.passage_scores([texts[i] for i in np.flatnonzero(test)], Xp_all[test], embedder) >= t.thresholds
+        summary[name] = report(f"{name.upper()} vs sentence-derived passage labels", P, Yp[test])
+        print_mock(name, mock_check(t, embedder))
+
+    if args.save:
+        choice = "sentence + complaint gate" if args.gate else "sentence"
+        final = fit_sentence(XS, YS, owner, groups, Yp, args.C, args.gate_threshold if args.gate else None)
+        final.version = f"sentence{f'-gate{args.gate_threshold}' if args.gate else ''}-C{args.C}-n{len(XS)}"
+        metrics = {
+            "labels": "silver: Claude-labelled sentences (scripts/label_topics.py --sentences)",
+            "passages": len(rows),
+            "sentences": int(len(XS)),
+            "held_out_test_passages": int(test.sum()),
+            **summary[choice],
+            "mock_ground_truth": mock_check(results[choice], embedder),
+        }
+        final.save(metrics=metrics)
+        print(f"\nsaved {final.version}")
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--labels", default="data/eval/topic_labels_silver.jsonl")
     ap.add_argument("--workspace", default="demo")
     ap.add_argument("--C", type=float, default=2.0)
     ap.add_argument("--save", action="store_true")
+    ap.add_argument("--sentence-labels", help="train/evaluate the sentence tagger on these labels")
+    ap.add_argument("--no-gate", dest="gate", action="store_false", help="save the sentence tagger without the gate")
+    ap.add_argument("--gate-threshold", type=float, default=0.4,
+                    help="complaint-gate probability below which a sentence is not tagged")
     args = ap.parse_args()
+    if args.sentence_labels:
+        return main_sentences(args)
 
     rows, X, Y, test = load(ROOT / args.labels, args.workspace)
     tr = ~test

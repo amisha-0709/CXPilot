@@ -23,12 +23,13 @@ sys.path.insert(0, str(ROOT))
 
 from backend.database.models import LaunchReport  # noqa: E402
 from backend.database.session import session_scope  # noqa: E402
-from backend.intelligence.aspects import TOPIC_BY_KEY, TOPIC_KEYS  # noqa: E402
+from backend.intelligence.aspects import TOPIC_KEYS  # noqa: E402
 from backend.intelligence.topic_tagger import load_tagger  # noqa: E402
 from backend.services.launch_pulse import (  # noqa: E402
     PulseRules,
     build_report,
     investigation_request,
+    investigation_signal,
     launch_candidates,
 )
 from backend.services.review_store import get_reviews  # noqa: E402
@@ -132,12 +133,13 @@ def cmd_investigate(args) -> None:
         if r is None:
             sys.exit(f"report {args.report_id} not found")
         question, scope = investigation_request(r, args.topic)
+        signal = investigation_signal(r, args.topic)
     print(f"question: {question}\nscope: {scope.model_dump(mode='json')}")
     deps = InvestigationDeps(
         engine=get_engine(), embedder=get_embedder(), planner=LLMPlanner(), analyst=LLMAnalyst(), reranker=get_reranker()
     )
     with postgres_checkpointer(get_settings().database_url) as cp:
-        out = start_investigation(deps, cp, workspace_id=args.workspace, question=question, scope=scope)
+        out = start_investigation(deps, cp, workspace_id=args.workspace, question=question, scope=scope, signal=signal)
     with session_scope() as s:
         s.get(LaunchReport, (args.workspace, args.report_id)).investigation_id = out.investigation_id
     print(f"{out.investigation_id}: {out.status}\nsee it with: python scripts/investigate.py --show {out.investigation_id}")

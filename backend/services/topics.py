@@ -27,6 +27,7 @@ def tag_workspace(
     *,
     batch_size: int = 20_000,
     progress: Callable[[int, int], None] | None = None,
+    embedder=None,
 ) -> dict[str, int]:
     """(Re)tag every English passage in the workspace. Previous mentions are replaced, so the
     stored tags always come from one tagger version."""
@@ -43,7 +44,7 @@ def tag_workspace(
     while True:
         with session_scope(engine) as s:
             rows = s.execute(
-                select(ReviewChunk.review_id, ReviewChunk.chunk_index, ReviewChunk.embedding)
+                select(ReviewChunk.review_id, ReviewChunk.chunk_index, ReviewChunk.text, ReviewChunk.embedding)
                 .join(ReviewRecord, and_(ReviewRecord.workspace_id == ReviewChunk.workspace_id, ReviewRecord.review_id == ReviewChunk.review_id))
                 .where(
                     ReviewChunk.workspace_id == workspace_id,
@@ -57,7 +58,7 @@ def tag_workspace(
             ).all()
             if not rows:
                 break
-            tags = tagger.tag(np.stack([np.asarray(r.embedding, dtype=np.float32) for r in rows]))
+            tags = _tag_rows(tagger, rows, embedder)
             values = [
                 {
                     "workspace_id": workspace_id,
@@ -171,7 +172,18 @@ def monthly_trend(session: Session, workspace_id: str, topic: str, **scope) -> l
     return out
 
 
-def tag_reviews(session: Session, workspace_id: str, tagger: TopicTagger, review_ids: list[str]) -> int:
+def _tag_rows(tagger: TopicTagger, rows, embedder) -> list[list[tuple[str, float]]]:
+    if tagger.unit == "sentence" and embedder is None:
+        from backend.intelligence.embeddings import get_embedder
+
+        embedder = get_embedder()
+    X = np.stack([np.asarray(r.embedding, dtype=np.float32) for r in rows])
+    return tagger.tag_passages([r.text for r in rows], X, embedder)
+
+
+def tag_reviews(
+    session: Session, workspace_id: str, tagger: TopicTagger, review_ids: list[str], embedder=None
+) -> int:
     """Tag the passages of specific reviews (e.g. a new import). Replaces their previous tags.
     Returns the number of mentions stored."""
     if not review_ids:
@@ -180,13 +192,13 @@ def tag_reviews(session: Session, workspace_id: str, tagger: TopicTagger, review
         delete(TopicMention).where(TopicMention.workspace_id == workspace_id, TopicMention.review_id.in_(review_ids))
     )
     rows = session.execute(
-        select(ReviewChunk.review_id, ReviewChunk.chunk_index, ReviewChunk.embedding)
+        select(ReviewChunk.review_id, ReviewChunk.chunk_index, ReviewChunk.text, ReviewChunk.embedding)
         .join(ReviewRecord, and_(ReviewRecord.workspace_id == ReviewChunk.workspace_id, ReviewRecord.review_id == ReviewChunk.review_id))
         .where(ReviewChunk.workspace_id == workspace_id, ReviewChunk.review_id.in_(review_ids), ReviewRecord.language == "en")
     ).all()
     if not rows:
         return 0
-    tags = tagger.tag(np.stack([np.asarray(r.embedding, dtype=np.float32) for r in rows]))
+    tags = _tag_rows(tagger, rows, embedder)
     values = [
         {"workspace_id": workspace_id, "review_id": r.review_id, "chunk_index": r.chunk_index, "topic": t,
          "score": round(sc, 4), "tagger_version": tagger.version}
