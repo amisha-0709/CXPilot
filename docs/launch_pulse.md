@@ -1,0 +1,62 @@
+# Product Launch Pulse
+
+How did customers react to a product in its first N days (default 90), compared with **normal for that category at the same age**?
+
+## How "normal" is defined
+**Peers** are the other products in the same category. Each peer is measured over **its own** first N days after launch.
+
+A launch is therefore never compared with mature products, whose reviewers have used them for months, and every product's review volume is counted at the same age.
+
+**Launch date** comes from one of two places:
+- the listing's `first_available_date`;
+- the first review date, used when the listing date is missing or reviews start more than 30 days before it. The report always shows which source it used.
+
+A peer counts only if two conditions hold:
+- its own window is complete in the data;
+- it has at least 30 reviews in that window.
+
+## Report states
+| State | When | What is shown |
+|---|---|---|
+| `ok` | ≥ 30 launch reviews and ≥ 3 peers | launch vs normal for every metric, with a verdict |
+| `no_baseline` | enough launch reviews, < 3 qualifying peers | launch figures only; explicitly says why there is no comparison |
+| `insufficient_data` | < 30 launch reviews | counts only |
+
+## Metrics and tests
+- **Metrics:** the share of 1–3★ reviews and the share of reviews mentioning each complaint topic (see [topics_and_alerts.md](topics_and_alerts.md)). Average rating is shown for context.
+- **Test:** each metric is a two-sided Fisher exact test of the launch against the pooled peers, with Benjamini–Hochberg across the report's metrics.
+- **Peer range:** the per-peer min, median and max is shown next to the pooled rate, so one large peer cannot hide in the pooled number.
+- **Verdicts:**
+  - **worse than normal:** q ≤ 0.05, ratio ≥ 1.5 and at least 5 launch mentions. Up to 5 evidence reviews are attached.
+  - **better than normal:** q ≤ 0.05 and ratio ≤ 1/1.5.
+  - **in line:** everything else.
+- **Replay:** `--as-of` replays a report part-way through the window, for example after 30 days. The peers are then measured over the same number of days.
+
+Reports are stored in `launch_reports` (migration 0004) with every count, the rules and the tagger version.
+
+## Usage
+```bash
+python scripts/launch_pulse.py candidates --category headphones
+python scripts/launch_pulse.py report amz23-p-B0BMXP1S36             # first 90 days
+python scripts/launch_pulse.py report amz23-p-B0BMXP1S36 --as-of 2020-06-21   # as it looked after 30 days
+python scripts/launch_pulse.py show LP-16d199f3b0
+python scripts/launch_pulse.py investigate LP-16d199f3b0 comfort_fit  # LangGraph investigation of one topic
+```
+
+## Demo results
+**TOZO T12 earbuds** (`LP-16d199f3b0`), first 90 days, status `ok`:
+- 97 reviews, 4.49★, against 6 headphone peers (438 reviews, 4.18★).
+- **Comfort/fit is flagged worse than normal:** 42.3% (41/97) vs 25.6% (112/438) pooled, with a peer range of 18.4–52.8%, ×1.7, q = 0.04.
+- The investigation it launched (`INV-a6e9aae085`) found a *mixed* picture:
+  - real "falls out during exercise" complaints;
+  - but also several passages praising a secure fit.
+
+  It therefore proposed no action. This is a known limit of the current topic tagger, which favours recall over precision.
+
+**Popglory smartwatch** (`LP-4c3e9e0d6e`): battery complaints were **better than normal**, 15.3% vs 31.2% (q = 0.015).
+
+**Google Pixel 4a** (`LP-6bcf18c2a5`): `no_baseline`, because only 2 smartphone peers have 30 or more reviews in their first 90 days.
+
+## Limits
+- The demo sample keeps up to about 1,500 reviews per product across its whole life, so early-window volumes are small (typically 30–300 reviews). Most categories have only 3–12 qualifying peers.
+- Topic rates inherit the tagger's precision (see topics doc). Read verdicts as "look here", and confirm with the investigation before acting.
