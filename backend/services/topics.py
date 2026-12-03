@@ -169,3 +169,30 @@ def monthly_trend(session: Session, workspace_id: str, topic: str, **scope) -> l
         out.append(TrendPoint(cur, n, k))
         cur = date(cur.year + (cur.month == 12), cur.month % 12 + 1, 1)
     return out
+
+
+def tag_reviews(session: Session, workspace_id: str, tagger: TopicTagger, review_ids: list[str]) -> int:
+    """Tag the passages of specific reviews (e.g. a new import). Replaces their previous tags.
+    Returns the number of mentions stored."""
+    if not review_ids:
+        return 0
+    session.execute(
+        delete(TopicMention).where(TopicMention.workspace_id == workspace_id, TopicMention.review_id.in_(review_ids))
+    )
+    rows = session.execute(
+        select(ReviewChunk.review_id, ReviewChunk.chunk_index, ReviewChunk.embedding)
+        .join(ReviewRecord, and_(ReviewRecord.workspace_id == ReviewChunk.workspace_id, ReviewRecord.review_id == ReviewChunk.review_id))
+        .where(ReviewChunk.workspace_id == workspace_id, ReviewChunk.review_id.in_(review_ids), ReviewRecord.language == "en")
+    ).all()
+    if not rows:
+        return 0
+    tags = tagger.tag(np.stack([np.asarray(r.embedding, dtype=np.float32) for r in rows]))
+    values = [
+        {"workspace_id": workspace_id, "review_id": r.review_id, "chunk_index": r.chunk_index, "topic": t,
+         "score": round(sc, 4), "tagger_version": tagger.version}
+        for r, row_tags in zip(rows, tags)
+        for t, sc in row_tags
+    ]
+    if values:
+        session.execute(insert(TopicMention), values)
+    return len(values)
