@@ -386,3 +386,13 @@ def test_evidence_selection_is_diverse_across_queries():
     assert ids.count("a0") == 1            # same review never twice
     assert len([i for i in ids if i.startswith("a")]) == 1  # near-duplicate "stopped working" excerpts collapse
     assert [h.relevance for h in picked] == sorted((h.relevance for h in picked), reverse=True)
+
+
+def test_thousands_separators_are_one_number():
+    from backend.agents.graph import _numbers_in
+
+    assert _numbers_in("24,260 reviews, 27.3% negative, 1-3 stars") == {24260.0, 27.3, 1.0, 3.0}
+    big = STATS.model_copy(update={"reviews_in_scope": 24260})
+    result = AnalysisResult(summary="There are 24,260 reviews in scope.", findings=[], uncertainty="u")
+    verified, report = verify_analysis(result, EV, big)
+    assert verified.summary == "There are 24,260 reviews in scope." and report["removed_sentences"] == []

@@ -98,7 +98,8 @@ def is_transient_llm_error(exc: BaseException) -> bool:
     return isinstance(exc, tuple(transient))
 
 
-_NUMBER = re.compile(r"(?<![A-Za-z])(\d+(?:\.\d+)?)(%?)")
+# "24,260" is one number; the lookbehind stops a match from starting mid-number.
+_NUMBER = re.compile(r"(?<![A-Za-z\d.,])((?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?)(%?)")
 _LABEL = re.compile(r"^E\d+$")
 
 
@@ -107,7 +108,7 @@ def _numbers_in(text: str, *, percent: bool | None = None) -> set[float]:
     out = set()
     for n, pct in _NUMBER.findall(text or ""):
         if percent is None or bool(pct) == percent:
-            out.add(float(n))
+            out.add(float(n.replace(",", "")))
     return out
 
 
