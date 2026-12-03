@@ -53,6 +53,6 @@ Output (git-ignored) goes to `datasets/processed/amazon_reviews_2023_sample/`:
 
 ### Known limitations
 - Reviews end in 2023, so trends and launches are historical replays, not live monitoring.
-- `rating_number` in the metadata counts ratings, not written reviews, so per-product sample sizes vary.
+- The metadata's `rating_number` counts star ratings, often about 10× the written reviews in the file. Product selection uses it, but sampling uses the actual review-record count (`source_review_records`).
 - Brand comes from the listing (`store`) when the details lack one; some listings use reseller names.
 - Exact duplicate reviews are dropped. The same reviewer posting the same text twice is flagged, not removed.

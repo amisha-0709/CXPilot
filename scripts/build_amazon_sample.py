@@ -142,17 +142,26 @@ def main() -> int:
         rev_loc = file_location(manifest["files"]["reviews_url"], category, args.source_dir, meta=False)
         log(f"{category}: scanning reviews")
         scanned = matched = 0
+        # Collect every review of the chosen products first: the metadata's rating_number
+        # counts star ratings (often ~10x the written reviews), so the sampling rate must
+        # use the actual number of review records per product.
+        per_product: dict[str, list[dict]] = defaultdict(list)
         for raw in stream_jsonl(rev_loc, args.max_lines):
             scanned += 1
             if scanned % 2_000_000 == 0:
-                log(f"  {scanned:,} reviews scanned, {len(raw_reviews):,} kept")
+                log(f"  {scanned:,} reviews scanned, {matched:,} for selected products")
             asin = raw.get("parent_asin")
             if asin not in chosen:
                 continue
             matched += 1
-            product = products[asin]
-            if amz.keep_review(amz.source_review_key(raw), product["source_rating_count"], config):
-                raw_reviews.append((raw, product))
+            raw["image_count"] = len(raw.pop("images", None) or [])
+            per_product[asin].append(raw)
+        for asin, items in per_product.items():
+            products[asin]["source_review_records"] = len(items)
+            for raw in items:
+                if amz.keep_review(amz.source_review_key(raw), len(items), config):
+                    raw_reviews.append((raw, products[asin]))
+        del per_product
         source_stats[category] = {
             "meta_products_scanned": selector.seen,
             "eligible_products": selector.eligible,
