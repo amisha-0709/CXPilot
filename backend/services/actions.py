@@ -91,6 +91,16 @@ def transition(
     return action
 
 
+def record_event(session: Session, workspace_id: str, action_id: str, event_type: str, *, actor: str, notes: str | None = None) -> None:
+    """Log a non-status change (e.g. owner or due date) in the audit trail."""
+    status = get_action(session, workspace_id, action_id).status
+    session.add(
+        ActionEvent(workspace_id=workspace_id, action_id=action_id, event_type=event_type,
+                    from_status=status, to_status=status, actor=actor, notes=notes)
+    )
+    session.flush()
+
+
 def history(session: Session, workspace_id: str, action_id: str) -> list[ActionEvent]:
     return list(
         session.scalars(
