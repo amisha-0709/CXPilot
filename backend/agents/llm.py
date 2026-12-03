@@ -79,7 +79,9 @@ def _chat(model: str | None = None) -> BaseChatModel:
 def _structured(model: str | None, schema):
     llm = _chat(model)
     if get_settings().resolved_llm_provider == "anthropic":
-        return llm.with_structured_output(schema)  # Claude tool use
+        # Native structured outputs: the response is constrained to the schema. With plain tool
+        # use, Claude occasionally returned a nested list as a JSON string, failing validation.
+        return llm.with_structured_output(schema, method="json_schema")
     return llm.with_structured_output(schema, method="function_calling")
 
 

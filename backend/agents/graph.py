@@ -173,14 +173,86 @@ def verify_analysis(
         else:
             action = action.model_copy(update={"evidence": labels})
 
-    verified = analysis.model_copy(update={"findings": kept, "recommended_action": action})
+    # Free text: numbers must trace to the stats, any evidence excerpt, or the evidence count.
+    excerpts = [e.excerpt for e in evidence]
+    plain_ok = allowed_numbers(stats, excerpts) | {float(len(evidence))}
+    pct_ok = allowed_percentages(stats, excerpts)
+    text_updates: dict[str, str] = {}
+    removed_sentences: list[dict] = []
+    for field in ("summary", "uncertainty"):
+        text, dropped = _drop_unsupported_sentences(getattr(analysis, field), plain_ok, pct_ok)
+        if dropped:
+            text_updates[field] = text
+            removed_sentences += [{"field": field, **d} for d in dropped]
+
+    verified = analysis.model_copy(update={"findings": kept, "recommended_action": action, **text_updates})
     report = {
         "findings_received": len(analysis.findings),
         "findings_kept": len(kept),
         "removed": removed,
+        "removed_sentences": removed_sentences,
         "action_note": action_note,
     }
     return verified, report
+
+
+_SENTENCE_END = re.compile(r"(?<=[.!?])\s+(?=[A-Z0-9(\"'])")
+
+
+def _drop_unsupported_sentences(
+    text: str, plain_ok: set[float], pct_ok: set[float]
+) -> tuple[str, list[dict]]:
+    """Remove sentences that state a number not traceable to the inputs."""
+    kept, dropped = [], []
+    for sentence in _SENTENCE_END.split(text or ""):
+        bad = sorted(
+            [n for n in _numbers_in(sentence, percent=False) if n not in plain_ok]
+            + [n for n in _numbers_in(sentence, percent=True) if n not in pct_ok]
+        )
+        if bad:
+            dropped.append({"sentence": sentence, "reason": f"unsupported numbers {bad}"})
+        else:
+            kept.append(sentence)
+    return " ".join(kept), dropped
+
+
+def _hit_key(h) -> float:
+    return h.relevance if h.relevance is not None else h.score
+
+
+_WORD = re.compile(r"[a-z]+")
+
+
+def _tokens(text: str) -> set[str]:
+    return set(_WORD.findall((text or "").lower()))
+
+
+def _near_duplicate(a: set[str], b: set[str], threshold: float = 0.6) -> bool:
+    if not a or not b:
+        return False
+    return len(a & b) / len(a | b) >= threshold
+
+
+def select_diverse_evidence(per_query: list[list], max_items: int) -> list:
+    """Pick evidence round-robin across search queries, skipping repeated reviews and
+    near-duplicate excerpts, so one phrasing ("stopped working") cannot fill every slot.
+    Each list must be sorted best-first; the result is sorted best-first."""
+    chosen, seen_ids, seen_tokens = [], set(), []
+    queues = [list(q) for q in per_query]
+    while len(chosen) < max_items and any(queues):
+        for q in queues:
+            while q:
+                h = q.pop(0)
+                toks = _tokens(h.excerpt)
+                if h.review_id in seen_ids or any(_near_duplicate(toks, t) for t in seen_tokens):
+                    continue
+                chosen.append(h)
+                seen_ids.add(h.review_id)
+                seen_tokens.append(toks)
+                break
+            if len(chosen) >= max_items:
+                break
+    return sorted(chosen, key=lambda h: -_hit_key(h))
 
 
 def _search_filters(scope: InvestigationScope) -> dict[str, Any]:
@@ -243,21 +315,17 @@ def build_graph(deps: InvestigationDeps, checkpointer=None):
         ws = state["workspace_id"]
         scope = InvestigationScope(**state["scope"])
         filters = _search_filters(scope)
-        best: dict[str, review_store.ReviewHit] = {}
+        per_query: list[list[review_store.ReviewHit]] = []
         with session_scope(deps.engine) as s:
             stats = scope_stats(s, ws, scope)
             for q in state["plan"]["search_queries"]:
-                for h in review_store.search_reviews(
+                hits = review_store.search_reviews(
                     s, ws, q, deps.embedder, k=deps.evidence_per_query, reranker=deps.reranker, **filters
-                ):
-                    key = h.relevance if h.relevance is not None else h.score
-                    prev = best.get(h.review_id)
-                    prev_key = None if prev is None else (prev.relevance if prev.relevance is not None else prev.score)
-                    if prev is None or key > prev_key:
-                        best[h.review_id] = h
-        hits = sorted(best.values(), key=lambda h: -(h.relevance if h.relevance is not None else h.score))
-        if deps.reranker is not None:
-            hits = [h for h in hits if h.relevance is not None and h.relevance >= deps.min_relevance]
+                )
+                if deps.reranker is not None:
+                    hits = [h for h in hits if h.relevance is not None and h.relevance >= deps.min_relevance]
+                per_query.append(sorted(hits, key=lambda h: -_hit_key(h)))
+        hits = select_diverse_evidence(per_query, deps.max_evidence)
         evidence = [
             EvidenceItem(
                 label=f"E{i}",
@@ -269,7 +337,7 @@ def build_graph(deps: InvestigationDeps, checkpointer=None):
                 excerpt=h.excerpt,
                 relevance=h.relevance,
             ).model_dump()
-            for i, h in enumerate(hits[: deps.max_evidence], start=1)
+            for i, h in enumerate(hits, start=1)
         ]
         return {"stats": stats.model_dump(), "evidence": evidence}
 

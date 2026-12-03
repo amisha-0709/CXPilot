@@ -67,6 +67,10 @@ def show(out) -> None:
         print("\nREMOVED BY VERIFICATION")
         for r in v["removed"]:
             print(wrap(f"✗ {r['statement']} — {r['reason']}"))
+    if v.get("removed_sentences"):
+        print("\nSENTENCES REMOVED FROM SUMMARY/UNCERTAINTY")
+        for r in v["removed_sentences"]:
+            print(wrap(f"✗ [{r['field']}] {r['sentence']} — {r['reason']}"))
     if s.get("evidence"):
         print("\nEVIDENCE")
         for e in s["evidence"]:
