@@ -308,3 +308,37 @@ class Alert(Base):
         Index("ix_alerts_ws_status", "workspace_id", "status"),
         Index("uq_alerts_ws_run_key", "workspace_id", "as_of", "scope_type", "scope_id", "topic", unique=True),
     )
+
+
+LAUNCH_REPORT_STATUSES = ("ok", "no_baseline", "insufficient_data")
+
+
+class LaunchReport(Base):
+    """A Launch Pulse report: a product's first N days versus age-matched category peers."""
+
+    __tablename__ = "launch_reports"
+
+    workspace_id: Mapped[str] = mapped_column(
+        String(64), ForeignKey("workspaces.workspace_id", ondelete="CASCADE"), primary_key=True
+    )
+    report_id: Mapped[str] = mapped_column(String(40), primary_key=True)
+    product_id: Mapped[str] = mapped_column(String(100))
+    product_label: Mapped[str] = mapped_column(Text)
+    category: Mapped[str] = mapped_column(String(100))
+    launch_date: Mapped[date] = mapped_column(Date)
+    launch_date_source: Mapped[str] = mapped_column(String(20))  # listing | first_review
+    window_end: Mapped[date] = mapped_column(Date)
+    days_covered: Mapped[int] = mapped_column(Integer)
+    status: Mapped[str] = mapped_column(String(20))
+    summary: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
+    metrics: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, default=list)
+    peer_product_ids: Mapped[list[str]] = mapped_column(ARRAY(String(100)), default=list)
+    rules: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
+    tagger_version: Mapped[str | None] = mapped_column(String(100))
+    investigation_id: Mapped[str | None] = mapped_column(String(64))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+    __table_args__ = (Index("ix_launch_reports_ws_product", "workspace_id", "product_id"),)
