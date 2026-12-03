@@ -40,7 +40,9 @@ from backend.intelligence.aspects import TOPIC_BY_KEY, TOPICS
 from backend.services import actions as action_service
 from backend.services import alerts as alert_service
 from backend.services import launch_pulse, review_store
-from backend.services.topics import monthly_trend, tag_reviews, topic_summary
+from backend.services.escalation import EscalationRules, overdue_report
+from backend.services.ingest import ingest_records
+from backend.services.topics import monthly_trend, topic_summary
 
 # ------------------------------------------------------------------ plumbing
 
@@ -239,8 +241,16 @@ def alerts_run(body: AlertRunRequest, ws: str = Depends(workspace), session: Ses
 
 
 @api.get("/alerts")
-def alerts_list(ws: str = Depends(workspace), status: str | None = None, as_of: date | None = None, session: Session = Depends(db)) -> list[dict]:
-    return [_row(a, *ALERT_FIELDS) for a in alert_service.list_alerts(session, ws, status=status, as_of=as_of)]
+def alerts_list(
+    ws: str = Depends(workspace), status: str | None = None, as_of: date | None = None,
+    created_since: datetime | None = None, session: Session = Depends(db),
+) -> list[dict]:
+    """``created_since`` lets a scheduled digest fetch only alerts it has not reported yet."""
+    alerts = alert_service.list_alerts(session, ws, status=status, as_of=as_of)
+    if created_since:
+        since = created_since if created_since.tzinfo else created_since.replace(tzinfo=timezone.utc)
+        alerts = [a for a in alerts if a.created_at >= since]
+    return [{**_row(a, *ALERT_FIELDS), "topic_label": TOPIC_BY_KEY[a.topic].label} for a in alerts]
 
 
 def _alert(session: Session, ws: str, alert_id: str) -> Alert:
@@ -384,6 +394,33 @@ def actions_list(
     return [_row(a, *ACTION_FIELDS) for a in session.scalars(q.order_by(Action.created_at.desc()))]
 
 
+@api.get("/actions/overdue-report")
+def actions_overdue_report(
+    ws: str = Depends(workspace), escalate_after_days: int = Query(7, ge=1), today: date | None = None,
+    session: Session = Depends(db),
+) -> dict:
+    """Overdue actions with reminder/escalation level and whether to notify now (see services/escalation.py)."""
+    items = overdue_report(session, ws, today=today, rules=EscalationRules(escalate_after_days=escalate_after_days))
+    return {"workspace_id": ws, "generated_at": datetime.now(timezone.utc).isoformat(), "count": len(items),
+            "to_notify": sum(i["notify"] for i in items), "items": items}
+
+
+class ActionEventIn(BaseModel):
+    event_type: Literal["reminder_sent", "escalated", "comment"]
+    actor: str = Field(min_length=1, max_length=200)
+    notes: str | None = Field(None, max_length=2000)
+
+
+@api.post("/actions/{action_id}/events", status_code=201)
+def action_event(action_id: str, body: ActionEventIn, ws: str = Depends(workspace), session: Session = Depends(db)) -> dict:
+    """Log a notification or comment in the action's audit trail (used by n8n after sending)."""
+    try:
+        action_service.record_event(session, ws, action_id, body.event_type, actor=body.actor, notes=body.notes)
+    except KeyError as exc:
+        raise HTTPException(404, str(exc)) from exc
+    return {"action_id": action_id, "event_type": body.event_type}
+
+
 @api.get("/actions/{action_id}")
 def action_get(action_id: str, ws: str = Depends(workspace), session: Session = Depends(db)) -> dict:
     try:
@@ -496,6 +533,25 @@ def pulse_investigate(
 # ------------------------------------------------------------------ imports
 
 
+class MockSyncRequest(BaseModel):
+    since: date = date(2024, 1, 1)
+    until: date = date(2025, 9, 1)
+    seed: int = 42
+
+
+@api.post("/connectors/mock/sync")
+def mock_sync(ws: str, body: MockSyncRequest, svc: Services = Depends(services)) -> dict:
+    """Load synthetic reviews with planted defects from the mock connector (clearly labelled source "mock")."""
+    from backend.connectors.mock import MockConnector
+
+    batch_id = f"mock-{body.since}-{body.until}-{body.seed}"
+    b = MockConnector(seed=body.seed).fetch(ws, since=body.since, until=body.until, import_batch_id=batch_id)
+    res = ingest_records(svc.engine, ws, import_batch_id=batch_id, source=b.source, dataset_id="mock",
+                         products=b.products, reviews=b.reviews, embedder=svc.get("embedder"), tagger=svc.get("tagger"),
+                         summary={"planted": b.notes["planted"]})
+    return {**res, "reviews_generated": len(b.reviews), "products": len(b.products), "planted": b.notes["planted"]}
+
+
 @api.post("/imports/csv")
 def import_csv(
     ws: str,
@@ -513,19 +569,12 @@ def import_csv(
         parsed = parse_csv(data, workspace_id=ws, import_batch_id=batch_id, default_category=default_category)
     except CSVImportError as exc:
         raise HTTPException(422, str(exc)) from exc
-    with session_scope(svc.engine) as s:
-        batch = review_store.load_batch(
-            s, workspace_id=ws, import_batch_id=batch_id, source="csv", dataset_id=file.filename,
-            products=parsed.products, reviews=parsed.reviews,
-            summary={"filename": file.filename, "column_map": parsed.column_map, "rejected": len(parsed.rejected)},
-        )
-        inserted, skipped = batch.rows_inserted, batch.rows_skipped_existing
-    embedded = mentions = 0
-    if inserted:
-        with session_scope(svc.engine) as s:
-            embedded = review_store.embed_missing(s, ws, svc.get("embedder"))
-        with session_scope(svc.engine) as s:
-            mentions = tag_reviews(s, ws, svc.get("tagger"), [r["review_id"] for r in parsed.reviews])
+    res = ingest_records(
+        svc.engine, ws, import_batch_id=batch_id, source="csv", dataset_id=file.filename,
+        products=parsed.products, reviews=parsed.reviews, embedder=svc.get("embedder"), tagger=svc.get("tagger"),
+        summary={"filename": file.filename, "column_map": parsed.column_map, "rejected": len(parsed.rejected)},
+    )
+    inserted, skipped, embedded, mentions = res["inserted"], res["skipped_existing"], res["embedded"], res["topic_mentions"]
     return {
         "import_batch_id": batch_id, "rows_in_file": len(parsed.reviews) + len(parsed.rejected),
         "inserted": inserted, "skipped_existing": skipped, "rejected": parsed.rejected[:100],
