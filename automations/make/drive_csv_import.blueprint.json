@@ -1,0 +1,158 @@
+{
+  "name": "CXPilot - Google Drive CSV to CXPilot import, logged to Google Sheets",
+  "flow": [
+    {
+      "id": 1,
+      "module": "google-drive:watchFilesInAFolder",
+      "version": 4,
+      "parameters": {
+        "__IMTCONN__": null,
+        "folder": "/REPLACE-with-your-folder",
+        "limit": 5,
+        "watch": "created"
+      },
+      "mapper": {},
+      "metadata": {
+        "designer": {
+          "x": 0,
+          "y": 0
+        },
+        "notes": "Watches a Drive folder for new review exports (CSV)."
+      }
+    },
+    {
+      "id": 2,
+      "module": "builtin:BasicFilter",
+      "version": 1,
+      "parameters": {},
+      "mapper": {},
+      "filter": {
+        "name": "CSV files only",
+        "conditions": [
+          [
+            {
+              "a": "{{1.name}}",
+              "o": "text:endswith:ci",
+              "b": ".csv"
+            }
+          ]
+        ]
+      },
+      "metadata": {
+        "designer": {
+          "x": 300,
+          "y": 0
+        }
+      }
+    },
+    {
+      "id": 3,
+      "module": "google-drive:getAFile",
+      "version": 4,
+      "parameters": {
+        "__IMTCONN__": null
+      },
+      "mapper": {
+        "fileId": "{{1.id}}",
+        "select": "map"
+      },
+      "metadata": {
+        "designer": {
+          "x": 600,
+          "y": 0
+        },
+        "notes": "Downloads the file content."
+      }
+    },
+    {
+      "id": 4,
+      "module": "http:ActionSendData",
+      "version": 3,
+      "parameters": {
+        "handleErrors": false,
+        "useNewZLibDeCompress": true
+      },
+      "mapper": {
+        "url": "https://YOUR-CXPILOT-API/workspaces/YOUR-WORKSPACE/imports/csv",
+        "method": "post",
+        "headers": [
+          {
+            "name": "X-API-Key",
+            "value": "{{ REPLACE: store in a Make data store or keychain, not inline }}"
+          }
+        ],
+        "bodyType": "multipart_form_data",
+        "fields": [
+          {
+            "key": "file",
+            "fieldType": "file",
+            "data": "{{3.data}}",
+            "fileName": "{{1.name}}"
+          },
+          {
+            "key": "default_category",
+            "fieldType": "text",
+            "value": ""
+          }
+        ],
+        "parseResponse": true,
+        "timeout": 300
+      },
+      "metadata": {
+        "designer": {
+          "x": 900,
+          "y": 0
+        },
+        "notes": "POST /workspaces/{ws}/imports/csv; responds with counts and rejected rows."
+      }
+    },
+    {
+      "id": 5,
+      "module": "google-sheets:addRow",
+      "version": 2,
+      "parameters": {
+        "__IMTCONN__": null
+      },
+      "mapper": {
+        "spreadsheetId": "/REPLACE-with-your-sheet",
+        "sheetId": "Imports",
+        "includesHeaders": true,
+        "insertDataOption": "INSERT_ROWS",
+        "valueInputOption": "USER_ENTERED",
+        "values": {
+          "0": "{{now}}",
+          "1": "{{1.name}}",
+          "2": "{{4.statusCode}}",
+          "3": "{{4.data.import_batch_id}}",
+          "4": "{{4.data.inserted}}",
+          "5": "{{4.data.skipped_existing}}",
+          "6": "{{4.data.rejected_count}}",
+          "7": "{{4.data.non_english}}",
+          "8": "{{4.data.topic_mentions}}"
+        }
+      },
+      "metadata": {
+        "designer": {
+          "x": 1200,
+          "y": 0
+        },
+        "notes": "Columns: imported_at, file, http_status, batch, inserted, skipped_existing, rejected, non_english, topic_mentions"
+      }
+    }
+  ],
+  "metadata": {
+    "version": 1,
+    "scenario": {
+      "roundtrips": 1,
+      "maxErrors": 3,
+      "autoCommit": true,
+      "sequential": true,
+      "confidential": false,
+      "dataloss": false,
+      "dlq": false
+    },
+    "designer": {
+      "orphans": []
+    }
+  }
+}
