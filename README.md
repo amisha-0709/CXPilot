@@ -17,7 +17,9 @@ Product Launch Pulse reports and trackable actions.
 | Complaint topics (20-topic taxonomy, tagger trained on Claude-labelled passages), monthly trends with counts | Implemented, tested; accuracy measured on held-out labels ([details](docs/topics_and_alerts.md)) |
 | Emerging-issue alerts: recent vs baseline window, Fisher exact test, Benjamini-Hochberg, minimum-n rules, one-command investigation | Implemented, tested; replayed on the demo workspace |
 | Launch Pulse: first N days vs age-matched category peers, ok / no-baseline / insufficient-data states, investigation hand-off | Implemented, tested; run on the demo workspace ([details](docs/launch_pulse.md)) |
-| API, UI, n8n/Make workflows, connectors | Not started |
+| HTTP API (FastAPI, API-key auth) and web app (Streamlit): overview, alerts, Launch Pulse, topics, investigations with approve/reject, action tracker, CSV import | Implemented, tested (API); UI checked against the demo workspace ([details](docs/web_app.md)) |
+| CSV import: column aliases, validation with per-row reasons, cleaning, language ID, idempotent loads, embedding + tagging | Implemented, tested |
+| n8n/Make workflows, live connectors | Not started |
 
 - [Research report](docs/research/research_report.md): competitors, data rights, API feasibility, methods, risks, proposed MVP
 - [Data sources](docs/data_sources.md): what the demo data is, how to build it, schema mapping, limitations
@@ -25,6 +27,7 @@ Product Launch Pulse reports and trackable actions.
 - [Investigation workflow](docs/investigation_workflow.md): the LangGraph graph, guarantees, action lifecycle
 - [Topics, trends and alerts](docs/topics_and_alerts.md): taxonomy, tagger accuracy, alert test and rules
 - [Launch Pulse](docs/launch_pulse.md): age-matched baseline, report states, tests
+- [API and web app](docs/web_app.md): running it, endpoints, CSV format
 - [Development environment](docs/development_environment.md): cloud environment, Postgres + pgvector, network and secrets
 
 ## Quick start
@@ -34,6 +37,9 @@ alembic upgrade head                                       # needs Postgres with
 pytest
 python scripts/build_amazon_sample.py --max-lines 200000   # quick dev sample
 python scripts/load_sample.py                              # load into Postgres and embed
+python scripts/topics.py tag                               # complaint topics
+uvicorn backend.api.main:app --port 8000                   # API (docs at /docs)
+streamlit run frontend/streamlit_app.py                    # web app
 ```
 
 ## Data usage

@@ -22,3 +22,9 @@ langchain-openai>=1.0  # OpenAI-compatible client, used with OpenRouter
 numpy>=2.0
 scipy>=1.13         # Fisher exact test for alerts
 scikit-learn>=1.5   # topic tagger training (scripts/evaluate_topics.py)
+# API and web app (Workstream 6)
+fastapi>=0.115
+uvicorn[standard]>=0.30
+python-multipart>=0.0.9  # CSV upload
+httpx>=0.27              # UI -> API client; FastAPI TestClient
+streamlit>=1.40
