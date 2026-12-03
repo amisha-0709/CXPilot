@@ -14,7 +14,9 @@ With --sentence-labels (from ``label_topics.py --sentences``), the sentence tagg
 is trained instead: topic heads and a complaint gate on sentence embeddings,
 topic thresholds chosen on passage-level scores (max over a passage's sentences)
 with folds grouped by review; sentences the gate scores below --gate-threshold
-are not tagged. It is compared with the passage tagger on the same
+are not tagged. Thresholds are count-calibrated by default (as many tagged
+passages as labelled ones, so topic rates are not inflated); --f1-thresholds
+maximises F1 instead. It is compared with the passage tagger on the same
 held-out passages, and, when the mock workspace is loaded, on the mock
 connector's planted ground truth (praise sentences must not be tagged).
 
@@ -80,6 +82,15 @@ def best_threshold(scores: np.ndarray, y: np.ndarray) -> float:
     return best
 
 
+def count_matching_threshold(scores: np.ndarray, y: np.ndarray) -> float:
+    """Threshold at which the number of predicted positives equals the number of labelled ones, so topic
+    rates are unbiased in count; +inf when there is nothing to find."""
+    k = int(y.sum())
+    if k == 0:
+        return float("inf")
+    return float(np.sort(scores)[::-1][k - 1])
+
+
 def prf(pred: np.ndarray, y: np.ndarray) -> dict:
     tp, fp, fn = int((pred & y).sum()), int((pred & ~y).sum()), int((~pred & y).sum())
     p = tp / (tp + fp) if tp + fp else 0.0
@@ -126,10 +137,11 @@ def fit_linear(X: np.ndarray, Y: np.ndarray, C: float) -> tuple[LinearScorer, np
 
 
 def _group_folds(groups: np.ndarray, k: int = 5) -> np.ndarray:
-    return np.array([int(hashlib.md5(g.encode()).hexdigest(), 16) % k for g in groups])
+    # Salted: the train/test split hashes the same review ids, so unsalted folds would be empty.
+    return np.array([int(hashlib.md5(f"fold|{g}".encode()).hexdigest(), 16) % k for g in groups])
 
 
-def fit_sentence(XS, YS, owner, groups, Yp, C: float, gate_threshold: float | None):
+def fit_sentence(XS, YS, owner, groups, Yp, C: float, gate_threshold: float | None, calibrate: bool = False):
     """Topic heads on sentences with per-topic thresholds on out-of-fold passage max-scores, plus (when
     ``gate_threshold`` is set) a complaint gate. Thresholds are fitted without the gate, which only removes
     sentences it is confident are not complaints."""
@@ -151,16 +163,26 @@ def fit_sentence(XS, YS, owner, groups, Yp, C: float, gate_threshold: float | No
     oof = np.zeros((len(XS), len(KEYS)), dtype=np.float32)
     for f in range(5):
         oof[fold == f] = fit_all(np.flatnonzero(fold != f)).scores(XS[fold == f])
+    gate = gate_oof = None
+    if gate_threshold is not None:
+        # The gate removes sentences before thresholds are chosen, so thresholds see what tagging will see.
+        gate_oof = np.zeros(len(XS), dtype=np.float32)
+        for f in range(5):
+            g = LogisticRegression(C=C, class_weight="balanced", max_iter=3000).fit(XS[fold != f], anyc[fold != f])
+            gate_oof[fold == f] = g.predict_proba(XS[fold == f])[:, 1]
+        oof = np.where(gate_oof[:, None] >= gate_threshold, oof, 0.0)
+        g = LogisticRegression(C=C, class_weight="balanced", max_iter=3000).fit(XS, anyc)
+        gate = LinearScorer(g.coef_, g.intercept_)
     pooled = np.zeros((n_pass, len(KEYS)), dtype=np.float32)
     np.maximum.at(pooled, owner, oof)
+    pick = count_matching_threshold if calibrate else best_threshold
     thr = np.array([
-        best_threshold(pooled[:, j], Yp[:, j]) if YS[:, j].sum() >= MIN_POSITIVES else np.inf for j in range(len(KEYS))
+        pick(pooled[:, j], Yp[:, j]) if YS[:, j].sum() >= MIN_POSITIVES else np.inf for j in range(len(KEYS))
     ], dtype=np.float32)
     tagger = fit_all(np.arange(len(XS)))
     tagger.thresholds = thr
-    if gate_threshold is not None:
-        g = LogisticRegression(C=C, class_weight="balanced", max_iter=3000).fit(XS, anyc)
-        tagger.gate, tagger.gate_threshold = LinearScorer(g.coef_, g.intercept_), gate_threshold
+    if gate is not None:
+        tagger.gate, tagger.gate_threshold = gate, gate_threshold
     return tagger
 
 
@@ -225,7 +247,8 @@ def main_sentences(args) -> None:
     tr_owner_map = -np.ones(len(rows), dtype=int)
     tr_owner_map[~test] = np.arange((~test).sum())
     for g in (None, args.gate_threshold):
-        t = fit_sentence(XS[~stest], YS[~stest], tr_owner_map[owner[~stest]], groups[~test], Yp[~test], args.C, g)
+        t = fit_sentence(XS[~stest], YS[~stest], tr_owner_map[owner[~stest]], groups[~test], Yp[~test], args.C, g,
+                         calibrate=args.calibrate)
         results["sentence" if g is None else "sentence + complaint gate"] = t
     summary = {}
     for name, t in results.items():
@@ -235,8 +258,10 @@ def main_sentences(args) -> None:
 
     if args.save:
         choice = "sentence + complaint gate" if args.gate else "sentence"
-        final = fit_sentence(XS, YS, owner, groups, Yp, args.C, args.gate_threshold if args.gate else None)
-        final.version = f"sentence{f'-gate{args.gate_threshold}' if args.gate else ''}-C{args.C}-n{len(XS)}"
+        final = fit_sentence(XS, YS, owner, groups, Yp, args.C, args.gate_threshold if args.gate else None,
+                             calibrate=args.calibrate)
+        final.version = (f"sentence{f'-gate{args.gate_threshold}' if args.gate else ''}"
+                         f"{'-cal' if args.calibrate else ''}-C{args.C}-n{len(XS)}")
         metrics = {
             "labels": "silver: Claude-labelled sentences (scripts/label_topics.py --sentences)",
             "passages": len(rows),
@@ -257,7 +282,9 @@ def main() -> None:
     ap.add_argument("--save", action="store_true")
     ap.add_argument("--sentence-labels", help="train/evaluate the sentence tagger on these labels")
     ap.add_argument("--no-gate", dest="gate", action="store_false", help="save the sentence tagger without the gate")
-    ap.add_argument("--gate-threshold", type=float, default=0.4,
+    ap.add_argument("--f1-thresholds", dest="calibrate", action="store_false",
+                    help="sentence tagger: per-topic thresholds maximising F1 instead of matching labelled counts")
+    ap.add_argument("--gate-threshold", type=float, default=0.5,
                     help="complaint-gate probability below which a sentence is not tagged")
     args = ap.parse_args()
     if args.sentence_labels:
