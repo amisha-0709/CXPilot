@@ -320,3 +320,32 @@ def test_non_transient_errors_are_not_retried(db_engine, checkpointer, seeded):
         deps(db_engine, FakePlanner(BATTERY_PLAN), analyst), checkpointer, workspace_id=seeded, question="Battery?"
     )
     assert out.status == "failed" and len(analyst.calls) == 1
+
+
+def test_provider_errors_from_openai_and_anthropic_are_retried():
+    import anthropic
+    import httpx
+    import openai
+
+    from backend.agents.graph import is_transient_llm_error
+
+    req = httpx.Request("POST", "https://example.invalid")
+    resp = lambda code: httpx.Response(code, request=req)  # noqa: E731
+    assert is_transient_llm_error(anthropic.RateLimitError("slow down", response=resp(429), body=None))
+    assert is_transient_llm_error(anthropic.APITimeoutError(request=req))
+    assert is_transient_llm_error(openai.InternalServerError("boom", response=resp(500), body=None))
+    assert not is_transient_llm_error(anthropic.AuthenticationError("bad key", response=resp(401), body=None))
+    assert not is_transient_llm_error(ValueError("bug"))
+
+
+def test_llm_provider_selection(monkeypatch):
+    from backend.config.settings import Settings
+
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    monkeypatch.delenv("LLM_PROVIDER", raising=False)
+    s = Settings(_env_file=None)
+    assert s.resolved_llm_provider == "openrouter" and s.default_llm_model == s.llm_model
+    s = Settings(_env_file=None, anthropic_api_key="test-key")
+    assert s.resolved_llm_provider == "anthropic" and s.default_llm_model == s.anthropic_model
+    s = Settings(_env_file=None, anthropic_api_key="test-key", llm_provider="openrouter")
+    assert s.resolved_llm_provider == "openrouter"

@@ -93,7 +93,7 @@ def main() -> int:
     ap.add_argument("--category")
     ap.add_argument("--product", action="append", dest="products", help="product_id; repeatable")
     ap.add_argument("--focus", choices=["negative", "positive", "all"])
-    ap.add_argument("--model", help="Override LLM model (OpenRouter id)")
+    ap.add_argument("--model", help="Override LLM model (Claude model id, or OpenRouter id when using OpenRouter)")
     ap.add_argument("--resume")
     ap.add_argument("--show")
     g = ap.add_mutually_exclusive_group()
