@@ -21,6 +21,12 @@ class Settings(BaseSettings):
     embedding_dim: int = 384
     embedding_batch_size: int = 32  # measured fastest on CPU
 
+    # LLM (OpenAI-compatible endpoint; OpenRouter by default). In the cloud environment the
+    # key is injected by the network proxy, so LLM_API_KEY can stay unset.
+    llm_base_url: str = "https://openrouter.ai/api/v1"
+    llm_model: str = "anthropic/claude-haiku-5.5"
+    llm_api_key: str | None = None
+
 
 @lru_cache(maxsize=1)
 def get_settings() -> Settings:
