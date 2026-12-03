@@ -1,0 +1,207 @@
+"""Topic tagging, trends and emerging-issue alerts.
+
+Uses the hashing embedder and a hand-built linear tagger whose "noise" head fires
+on passages containing the word "loud", so expected tags are known exactly.
+"""
+
+from __future__ import annotations
+
+import uuid
+from datetime import date, datetime, timezone
+
+import numpy as np
+import pytest
+
+from backend.database.models import Alert, TopicMention
+from backend.database.session import session_scope
+from backend.intelligence.aspects import TOPIC_KEYS, TOPICS
+from backend.intelligence.embeddings import HashingEmbedder
+from backend.intelligence.topic_tagger import LinearScorer, PrototypeScorer, TopicTagger, load_tagger
+from backend.services import review_store
+from backend.services.alerts import (
+    AlertRules,
+    PairCounts,
+    add_months,
+    benjamini_hochberg,
+    evaluate_pairs,
+    fisher_greater,
+    investigation_request,
+    list_alerts,
+    run_alerts,
+    set_status,
+)
+from backend.services.topics import monthly_trend, tag_workspace, topic_summary
+from backend.tests.test_review_store import product, review
+
+NOISE = TOPIC_KEYS.index("noise")
+
+
+def loud_tagger() -> TopicTagger:
+    emb = HashingEmbedder()
+    W = np.zeros((len(TOPICS), emb.dim), dtype=np.float32)
+    W[NOISE] = 50 * np.asarray(emb.embed(["loud"])[0])
+    b = np.full(len(TOPICS), -20.0, dtype=np.float32)
+    b[NOISE] = -1.0
+    thresholds = np.full(len(TOPICS), np.inf, dtype=np.float32)
+    thresholds[NOISE] = 0.5
+    return TopicTagger(LinearScorer(W, b), thresholds, version="test-loud")
+
+
+# ------------------------------------------------------------------ pure logic
+
+
+def test_taxonomy_keys_unique_and_seeded():
+    assert len(set(TOPIC_KEYS)) == len(TOPIC_KEYS)
+    assert all(t.complaint_seeds for t in TOPICS)
+
+
+def test_linear_tagger_tags_exactly_matching_passages():
+    tagger = loud_tagger()
+    X = np.asarray(HashingEmbedder().embed(["the fan is so loud", "quiet and great", "battery is fine"]))
+    tags = tagger.tag(X)
+    assert [t[0][0] if t else None for t in tags] == ["noise", None, None]
+
+
+def test_tagger_save_load_roundtrip_keeps_untaggable_topics(tmp_path):
+    tagger = loud_tagger()
+    path = tmp_path / "model.json"
+    tagger.save(path, metrics={"micro": {"f1": 0.5}})
+    assert '"thresholds"' in path.read_text() and "Infinity" not in path.read_text()
+    loaded = load_tagger(path)
+    assert loaded.version == "test-loud"
+    assert np.isinf(loaded.thresholds[0]) and loaded.thresholds[NOISE] == pytest.approx(0.5)
+    X = np.asarray(HashingEmbedder().embed(["so loud", "nice"]))
+    assert loaded.tag(X) == tagger.tag(X)
+
+
+def test_prototype_scorer_prefers_complaint_over_praise():
+    scorer = PrototypeScorer(HashingEmbedder())
+    S = scorer.scores(np.asarray(HashingEmbedder().embed(["battery drains very fast", "great battery life"])))
+    battery = TOPIC_KEYS.index("battery")
+    assert S[0, battery] > S[1, battery]
+
+
+def test_benjamini_hochberg_matches_reference():
+    # Reference values computed with statsmodels.multipletests(method="fdr_bh").
+    p = [0.01, 0.04, 0.03, 0.005, 0.5]
+    assert benjamini_hochberg(p) == pytest.approx([0.025, 0.05, 0.05, 0.025, 0.5])
+
+
+def test_add_months_and_fisher_direction():
+    assert add_months(date(2022, 1, 1), -3) == date(2021, 10, 1)
+    assert add_months(date(2022, 11, 1), 2) == date(2023, 1, 1)
+    assert fisher_greater(20, 100, 10, 400) < 0.001  # 20% vs 2.5%
+    assert fisher_greater(2, 100, 40, 400) > 0.9  # a fall is never an alert
+
+
+def test_rules_require_data_effect_size_and_mentions():
+    rules = AlertRules(min_recent_reviews=50, min_baseline_reviews=100, min_recent_mentions=5, min_rate_ratio=1.5)
+    pairs = [
+        PairCounts("product", "rising", "noise", 100, 20, 400, 10),
+        PairCounts("product", "thin", "noise", 30, 15, 400, 10),  # too few recent reviews
+        PairCounts("product", "tiny", "noise", 1000, 4, 4000, 0),  # significant-ish, too few mentions
+        PairCounts("product", "flat", "noise", 100, 5, 400, 20),
+    ]
+    tested, alerting, insufficient = evaluate_pairs(pairs, rules)
+    assert {p.scope_id for p in tested} == {"rising", "tiny", "flat"}
+    assert insufficient == 1
+    assert [p.scope_id for p in alerting] == ["rising"]
+
+
+# ------------------------------------------------------------------ database
+
+
+def _review(rid: str, pid: str, text: str, when: date, ws: str, category: str = "laptops") -> dict:
+    r = review(rid, pid, text, ws=ws)
+    r["review_date"] = datetime(when.year, when.month, 10, tzinfo=timezone.utc)
+    r["product_category"] = category
+    return r
+
+
+@pytest.fixture(scope="module")
+def noisy_workspace(db_engine):
+    """p1: ~5% 'loud' reviews through 2021, then 40% in Jan-Mar 2022. p2: steady."""
+    ws = f"ws_{uuid.uuid4().hex[:8]}"
+    rows, n = [], 0
+    month = date(2021, 1, 1)
+    while month < date(2022, 4, 1):
+        recent = month >= date(2022, 1, 1)
+        for pid in ("p1", "p2"):
+            for i in range(20):
+                loud = (pid == "p1" and recent and i < 8) or i == 0 and month.month % 2 == 0
+                text = "it is loud and annoying" if loud else "works fine and looks nice"
+                rows.append(_review(f"r{n}", pid, text, month, ws))
+                n += 1
+        month = add_months(month, 1)
+    with session_scope(db_engine) as s:
+        review_store.load_batch(
+            s, workspace_id=ws, import_batch_id="b1", source="test", dataset_id=None,
+            products=[product("p1", ws=ws), product("p2", ws=ws)], reviews=rows,
+        )
+        review_store.embed_missing(s, ws, HashingEmbedder())
+    result = tag_workspace(db_engine, ws, loud_tagger(), batch_size=97)
+    return ws, result
+
+
+def test_tagging_covers_every_passage_and_is_idempotent(db_engine, noisy_workspace):
+    ws, first = noisy_workspace
+    assert first["passages"] == 15 * 2 * 20
+    again = tag_workspace(db_engine, ws, loud_tagger(), batch_size=1000)
+    assert again == first  # retagging replaces rather than duplicates
+    with session_scope(db_engine) as s:
+        assert s.query(TopicMention).filter_by(workspace_id=ws).count() == first["mentions"]
+
+
+def test_summary_and_trend_counts(db_engine, noisy_workspace):
+    ws, _ = noisy_workspace
+    with session_scope(db_engine) as s:
+        summary = topic_summary(s, ws, product_ids=["p1"], date_from=date(2022, 1, 1))
+        assert [(c.topic, c.reviews, c.total_reviews) for c in summary] == [("noise", 24, 60)]
+        trend = monthly_trend(s, ws, "noise", product_ids=["p1"])
+    assert len(trend) == 15 and all(p.reviews == 20 for p in trend)
+    assert trend[0].mentions == 0 and trend[1].mentions == 1  # Feb 2021: one loud review
+    assert trend[-1].mentions == 8 and trend[-1].rate == pytest.approx(0.4)
+
+
+def test_alert_fires_for_rising_product_only_and_links_investigation(db_engine, noisy_workspace):
+    ws, _ = noisy_workspace
+    rules = AlertRules(min_recent_reviews=40, min_baseline_reviews=100, min_recent_mentions=5)
+    with session_scope(db_engine) as s:
+        run = run_alerts(s, ws, date(2022, 4, 1), tagger_version="test-loud", rules=rules)
+        keys = {(a.scope_type, a.scope_id, a.topic) for a in run.alerts}
+        assert ("product", "p1", "noise") in keys
+        assert not any(sid == "p2" for _, sid, _ in keys)
+        a = next(a for a in run.alerts if a.scope_id == "p1")
+        assert (a.recent_mentions, a.recent_reviews) == (24, 60)
+        assert (a.baseline_mentions, a.baseline_reviews) == (6, 240)  # one per even month of 2021
+        assert a.q_value <= 0.05 and a.rate_ratio > 1.5
+        assert a.evidence_review_ids and len(a.evidence_review_ids) <= 8
+        alert_id = a.alert_id
+
+    with session_scope(db_engine) as s:  # rerunning keeps the existing alert and its status
+        set_status(s, ws, alert_id, "dismissed")
+    with session_scope(db_engine) as s:
+        run_alerts(s, ws, date(2022, 4, 1), tagger_version="test-loud", rules=rules)
+        assert s.get(Alert, (ws, alert_id)).status == "dismissed"
+        assert len(list_alerts(s, ws, status="dismissed")) == 1
+
+        question, scope = investigation_request(s.get(Alert, (ws, alert_id)))
+    assert "noise" in question.lower() and "January 2022" in question and "March 2022" in question
+    assert scope.product_ids == ["p1"] and scope.date_from == date(2022, 1, 1) and scope.date_to == date(2022, 4, 1)
+
+
+def test_ongoing_issue_is_continuing_not_new(db_engine, noisy_workspace):
+    ws, _ = noisy_workspace
+    rules = AlertRules(min_recent_reviews=40, min_baseline_reviews=100, min_recent_mentions=5)
+    with session_scope(db_engine) as s:
+        run_alerts(s, ws, date(2022, 3, 1), tagger_version="test-loud", rules=rules)
+        run = run_alerts(s, ws, date(2022, 4, 1), tagger_version="test-loud", rules=rules)
+    assert ("product", "p1", "noise") in run.continuing
+    assert not any(a.scope_id == "p1" for a in run.alerts)
+
+
+def test_no_baseline_means_no_test(db_engine, noisy_workspace):
+    ws, _ = noisy_workspace
+    with session_scope(db_engine) as s:
+        run = run_alerts(s, ws, date(2021, 6, 1), tagger_version="test-loud", rules=AlertRules())
+    assert run.pairs_tested == 0 and run.alerts == [] and run.pairs_insufficient_data > 0

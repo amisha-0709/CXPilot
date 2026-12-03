@@ -242,3 +242,69 @@ class ActionEvent(Base):
         ),
         Index("ix_action_events_ws_action", "workspace_id", "action_id"),
     )
+
+
+class TopicMention(Base):
+    """A complaint topic detected in one review passage by the topic tagger."""
+
+    __tablename__ = "topic_mentions"
+
+    workspace_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    review_id: Mapped[str] = mapped_column(String(100), primary_key=True)
+    chunk_index: Mapped[int] = mapped_column(Integer, primary_key=True)
+    topic: Mapped[str] = mapped_column(String(50), primary_key=True)
+    score: Mapped[float] = mapped_column(Float)
+    tagger_version: Mapped[str] = mapped_column(String(100))
+
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["workspace_id", "review_id", "chunk_index"],
+            ["review_chunks.workspace_id", "review_chunks.review_id", "review_chunks.chunk_index"],
+            ondelete="CASCADE",
+        ),
+        Index("ix_topic_mentions_ws_topic", "workspace_id", "topic"),
+    )
+
+
+ALERT_STATUSES = ("open", "investigating", "dismissed", "resolved")
+
+
+class Alert(Base):
+    """An emerging-issue alert: a complaint topic whose rate rose significantly versus its baseline.
+
+    Stores the full test inputs so every alert can be re-checked by hand."""
+
+    __tablename__ = "alerts"
+
+    workspace_id: Mapped[str] = mapped_column(
+        String(64), ForeignKey("workspaces.workspace_id", ondelete="CASCADE"), primary_key=True
+    )
+    alert_id: Mapped[str] = mapped_column(String(80), primary_key=True)
+    as_of: Mapped[date] = mapped_column(Date)
+    scope_type: Mapped[str] = mapped_column(String(20))  # product | category
+    scope_id: Mapped[str] = mapped_column(String(100))
+    scope_label: Mapped[str] = mapped_column(Text)
+    topic: Mapped[str] = mapped_column(String(50))
+    recent_from: Mapped[date] = mapped_column(Date)
+    baseline_from: Mapped[date] = mapped_column(Date)
+    recent_reviews: Mapped[int] = mapped_column(Integer)
+    recent_mentions: Mapped[int] = mapped_column(Integer)
+    baseline_reviews: Mapped[int] = mapped_column(Integer)
+    baseline_mentions: Mapped[int] = mapped_column(Integer)
+    recent_rate: Mapped[float] = mapped_column(Float)
+    baseline_rate: Mapped[float] = mapped_column(Float)
+    rate_ratio: Mapped[float] = mapped_column(Float)
+    p_value: Mapped[float] = mapped_column(Float)
+    q_value: Mapped[float] = mapped_column(Float)
+    tests_in_run: Mapped[int] = mapped_column(Integer)
+    test: Mapped[str] = mapped_column(String(100))
+    tagger_version: Mapped[str] = mapped_column(String(100))
+    status: Mapped[str] = mapped_column(String(20), default="open")
+    investigation_id: Mapped[str | None] = mapped_column(String(64))
+    evidence_review_ids: Mapped[list[str]] = mapped_column(ARRAY(String(100)), default=list)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    __table_args__ = (
+        Index("ix_alerts_ws_status", "workspace_id", "status"),
+        Index("uq_alerts_ws_run_key", "workspace_id", "as_of", "scope_type", "scope_id", "topic", unique=True),
+    )
