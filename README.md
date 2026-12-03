@@ -16,13 +16,15 @@ Product Launch Pulse reports and trackable actions.
 | LangGraph investigation: plan → retrieve → analyze → verify → human approval (Postgres checkpoints) → action + audit trail | Implemented, tested with fake LLMs; live end-to-end run with the Claude API (`claude-haiku-5-5`) on the demo workspace |
 | Complaint topics (20-topic taxonomy, tagger trained on Claude-labelled passages), monthly trends with counts | Implemented, tested; accuracy measured on held-out labels ([details](docs/topics_and_alerts.md)) |
 | Emerging-issue alerts: recent vs baseline window, Fisher exact test, Benjamini-Hochberg, minimum-n rules, one-command investigation | Implemented, tested; replayed on the demo workspace |
-| Launch Pulse, API, UI, n8n/Make workflows, connectors | Not started |
+| Launch Pulse: first N days vs age-matched category peers, ok / no-baseline / insufficient-data states, investigation hand-off | Implemented, tested; run on the demo workspace ([details](docs/launch_pulse.md)) |
+| API, UI, n8n/Make workflows, connectors | Not started |
 
 - [Research report](docs/research/research_report.md): competitors, data rights, API feasibility, methods, risks, proposed MVP
 - [Data sources](docs/data_sources.md): what the demo data is, how to build it, schema mapping, limitations
 - [Evidence retrieval](docs/retrieval.md): storage, search pipeline, and the measurements behind each choice
 - [Investigation workflow](docs/investigation_workflow.md): the LangGraph graph, guarantees, action lifecycle
 - [Topics, trends and alerts](docs/topics_and_alerts.md): taxonomy, tagger accuracy, alert test and rules
+- [Launch Pulse](docs/launch_pulse.md): age-matched baseline, report states, tests
 - [Development environment](docs/development_environment.md): cloud environment, Postgres + pgvector, network and secrets
 
 ## Quick start
