@@ -11,17 +11,22 @@ Product Launch Pulse reports and trackable actions.
 |---|---|
 | Unified review and product schema (Pydantic) | Implemented, tested |
 | Amazon Reviews 2023 sample builder: product selection, sampling, cleaning, language ID, quality flags | Implemented, tested |
-| Database, API, analytics, UI, workflows, connectors | Not started |
+| Postgres + pgvector storage with workspace isolation and import provenance (Alembic) | Implemented, tested |
+| Evidence retrieval: passage embeddings, hybrid vector + keyword search, cross-encoder rerank | Implemented, tested |
+| LangGraph investigation, analytics, API, UI, n8n/Make workflows, connectors | Not started |
 
 - [Research report](docs/research/research_report.md): competitors, data rights, API feasibility, methods, risks, proposed MVP
 - [Data sources](docs/data_sources.md): what the demo data is, how to build it, schema mapping, limitations
+- [Evidence retrieval](docs/retrieval.md): storage, search pipeline, and the measurements behind each choice
 - [Development environment](docs/development_environment.md): cloud environment, Postgres + pgvector, network and secrets
 
 ## Quick start
 ```bash
 pip install -r requirements.txt
+alembic upgrade head                                       # needs Postgres with pgvector (DATABASE_URL)
 pytest
 python scripts/build_amazon_sample.py --max-lines 200000   # quick dev sample
+python scripts/load_sample.py                              # load into Postgres and embed
 ```
 
 ## Data usage

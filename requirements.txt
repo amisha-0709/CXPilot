@@ -4,3 +4,11 @@ pyarrow>=17
 pydantic>=2.8
 lingua-language-detector>=2.0
 pytest>=8.3
+# Database and retrieval (Workstream 2/4)
+sqlalchemy>=2.0
+alembic>=1.13
+psycopg[binary]>=3.2
+pgvector>=0.3
+pydantic-settings>=2.4
+sentence-transformers>=3.0
+torch>=2.4  # install from https://download.pytorch.org/whl/cpu for CPU-only machines
