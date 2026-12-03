@@ -112,15 +112,17 @@ python scripts/topics.py trend stopped_working --product amz23-p-B07NVJP82G --fr
 | Multiple testing | Benjamini–Hochberg, q ≤ 0.05, across every pair tested in the run | about 1,000 pairs per run |
 | Minimum data | ≥ 60 recent and ≥ 120 baseline reviews in the scope | otherwise the pair is counted as *insufficient data*, never as "no issue" |
 | Minimum effect | ≥ 8 recent mentions and a rate ratio ≥ 1.5 (with +0.5 smoothing) | ignore tiny or trivial rises |
-| Repeats | an issue already alerted in the previous 3 months is *continuing*, not a new alert | one alert per episode |
+| Repeats | an issue that was last significant (when alerted or later as continuing) in the previous 3 months is *continuing*: no new alert, and the alert's `last_significant_as_of` moves forward | one alert per episode, however long it lasts |
 
 Each alert stores every input of the test, including counts, rates, p, q and the number of tests, plus the tagger version and up to 8 evidence reviews. That makes it possible to check any alert by hand.
 
-**Replay on the demo workspace** (`scan --from 2021-01-01 --to 2023-09-01`, 33 monthly runs) produced **79 new alerts**, about 2–3 a month. Example:
+**Replay on the demo workspace** (`scan --from 2021-01-01 --to 2023-09-01`, 33 monthly runs) produces **91 new alerts**, about 2–3 a month. 34 of them stayed significant in later runs and were reported as *continuing* instead of being alerted again. Example:
 
 > **ALR-202201-a8c474ad**, stopped working, AGLUCKY countertop ice maker: 34.8% (40/115) of reviews in Oct–Dec 2021 vs 17.2% (81/470) in the baseline year · ×2.0 · p = 5.5e-05, q = 0.014 over 1,140 tests.
 
 This is the same early-failure pattern that the earlier manual investigation found.
+
+The first tagger produced 79 alerts. The sentence-level tagger finds more, most likely because praise no longer inflates the baselines; there is no ground truth for the demo data to confirm this. Spot-checks of new alerts showed on-topic complaints as evidence, for example tablets "stopped working after a week" and support "won't let me get another". A borderline case is a power bank's "won't charge my phone" tagged as connectivity (q = 0.049).
 
 The demo data is historical and ends in September 2023, so every run takes an explicit `--as-of` (replay mode). FDR is controlled within each run, not across the 33 runs of a scan.
 
@@ -136,6 +138,8 @@ python scripts/alerts.py dismiss ALR-...
 `investigate` starts the LangGraph investigation (see [investigation_workflow.md](investigation_workflow.md)) with a fixed scope:
 - the alert's product or category
 - the recent window
+
+The alert's counts, shares, ratio and q-value are passed to the analyst as `STATS.signal`. It may quote them, since the number verifier accepts them, and it says whether the retrieved reviews are consistent with them.
 
 The run pauses for human approval as usual, and the alert records the investigation id.
 
