@@ -23,7 +23,7 @@
     "meta_url": "https://huggingface.co/datasets/McAuley-Lab/Amazon-Reviews-2023/resolve/main/raw/meta_categories/meta_{category}.jsonl"
   },
   "sampling": {
-    "method": "Select the most-reviewed products per segment from the product metadata, then keep a deterministic hash-based sample of each selected product's reviews across the whole review file, capped per product so time coverage stays uniform.",
+    "method": "Select the most-reviewed products per segment from the product metadata, then read the whole review file, count each selected product's actual review records, and keep a deterministic hash-based sample capped per product so time coverage stays uniform.",
     "products_per_segment": 20,
     "min_source_rating_count": 300,
     "max_reviews_per_product": 1500,

@@ -174,9 +174,13 @@ def _digest(value: str, n: int) -> str:
     return hashlib.sha256(value.encode("utf-8")).hexdigest()[:n]
 
 
-def keep_review(key: str, source_rating_count: int | None, config: SamplingConfig) -> bool:
-    """Deterministic, time-uniform down-sampling to roughly max_reviews_per_product."""
-    total = source_rating_count or 0
+def keep_review(key: str, review_records: int | None, config: SamplingConfig) -> bool:
+    """Deterministic, time-uniform down-sampling to roughly max_reviews_per_product.
+
+    ``review_records`` must be the product's actual number of review records in the
+    source file, not the metadata's rating_number (which counts star ratings).
+    """
+    total = review_records or 0
     if total <= config.max_reviews_per_product:
         return True
     rate = config.max_reviews_per_product / total
@@ -228,7 +232,7 @@ def map_review(
         "source_payload": {
             "asin": raw.get("asin"),
             "parent_asin": raw.get("parent_asin"),
-            "image_count": len(raw.get("images") or []),
+            "image_count": raw.get("image_count", len(raw.get("images") or [])),
             "product_page": f"https://www.amazon.com/dp/{raw.get('parent_asin')}",
         },
     }

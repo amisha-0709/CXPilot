@@ -28,7 +28,10 @@ class Product(BaseModel):
         default=None, description="Source-reported first availability; proxy for launch date"
     )
     source_average_rating: float | None = None
-    source_rating_count: int | None = None
+    source_rating_count: int | None = Field(default=None, description="Star ratings shown on the listing")
+    source_review_records: int | None = Field(
+        default=None, description="Review records for this product in the source file"
+    )
     workspace_id: str
 
 
