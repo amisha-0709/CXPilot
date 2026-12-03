@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from functools import lru_cache
 
+from pydantic import AliasChoices, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -20,6 +21,32 @@ class Settings(BaseSettings):
     embedding_model: str = "sentence-transformers/all-MiniLM-L6-v2"
     embedding_dim: int = 384
     embedding_batch_size: int = 32  # measured fastest on CPU
+
+    # LLM provider: "anthropic" (Claude API, needs a Claude API key), "openrouter" (any
+    # OpenAI-compatible endpoint), or "auto" = anthropic when a Claude API key is set.
+    llm_provider: str = "auto"
+    # Claude Code cloud sessions reserve ANTHROPIC_API_KEY for their own login and do not pass
+    # it to commands, so CXPILOT_ANTHROPIC_API_KEY is accepted too (checked first).
+    anthropic_api_key: str | None = Field(
+        default=None, validation_alias=AliasChoices("CXPILOT_ANTHROPIC_API_KEY", "ANTHROPIC_API_KEY")
+    )
+    anthropic_model: str = "claude-haiku-5-5"
+
+    # OpenAI-compatible endpoint (OpenRouter by default). In the cloud environment the
+    # key is injected by the network proxy, so LLM_API_KEY can stay unset.
+    llm_base_url: str = "https://openrouter.ai/api/v1"
+    llm_model: str = "anthropic/claude-haiku-5.5"
+    llm_api_key: str | None = None
+
+    @property
+    def resolved_llm_provider(self) -> str:
+        if self.llm_provider != "auto":
+            return self.llm_provider
+        return "anthropic" if self.anthropic_api_key else "openrouter"
+
+    @property
+    def default_llm_model(self) -> str:
+        return self.anthropic_model if self.resolved_llm_provider == "anthropic" else self.llm_model
 
 
 @lru_cache(maxsize=1)

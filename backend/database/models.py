@@ -157,3 +157,88 @@ class ReviewChunk(Base):
             postgresql_ops={"embedding": "vector_cosine_ops"},
         ),
     )
+
+
+INVESTIGATION_STATUSES = ("running", "awaiting_approval", "completed", "insufficient_evidence", "failed")
+ACTION_STATUSES = (
+    "new",
+    "pending_approval",
+    "approved",
+    "assigned",
+    "in_progress",
+    "resolved",
+    "rejected",
+    "reopened",
+)
+
+
+class Investigation(Base):
+    """One run of the LangGraph investigation workflow (thread id = investigation_id)."""
+
+    __tablename__ = "investigations"
+
+    workspace_id: Mapped[str] = mapped_column(
+        String(64), ForeignKey("workspaces.workspace_id", ondelete="CASCADE"), primary_key=True
+    )
+    investigation_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    question: Mapped[str] = mapped_column(Text)
+    scope: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
+    status: Mapped[str] = mapped_column(String(30))
+    result: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
+    evidence_review_ids: Mapped[list[str]] = mapped_column(ARRAY(String(100)), default=list)
+    model: Mapped[str | None] = mapped_column(String(200))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+
+class Action(Base):
+    """A trackable corrective action linked to an insight and its evidence."""
+
+    __tablename__ = "actions"
+
+    workspace_id: Mapped[str] = mapped_column(
+        String(64), ForeignKey("workspaces.workspace_id", ondelete="CASCADE"), primary_key=True
+    )
+    action_id: Mapped[str] = mapped_column(String(80), primary_key=True)
+    investigation_id: Mapped[str | None] = mapped_column(String(64))
+    title: Mapped[str] = mapped_column(String(300))
+    description: Mapped[str] = mapped_column(Text)
+    department: Mapped[str] = mapped_column(String(100))
+    suggested_owner: Mapped[str | None] = mapped_column(String(200))
+    priority: Mapped[str] = mapped_column(String(10))  # low | medium | high | critical
+    next_step: Mapped[str | None] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(String(30))
+    due_date: Mapped[date | None] = mapped_column(Date)
+    evidence_review_ids: Mapped[list[str]] = mapped_column(ARRAY(String(100)), default=list)
+    resolution_notes: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+    __table_args__ = (Index("ix_actions_ws_status", "workspace_id", "status"),)
+
+
+class ActionEvent(Base):
+    """Append-only audit trail for actions: proposals, approvals, status changes."""
+
+    __tablename__ = "action_events"
+
+    event_id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    workspace_id: Mapped[str] = mapped_column(String(64))
+    action_id: Mapped[str] = mapped_column(String(80))
+    event_type: Mapped[str] = mapped_column(String(30))
+    from_status: Mapped[str | None] = mapped_column(String(30))
+    to_status: Mapped[str | None] = mapped_column(String(30))
+    actor: Mapped[str] = mapped_column(String(200))
+    notes: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["workspace_id", "action_id"], ["actions.workspace_id", "actions.action_id"], ondelete="CASCADE"
+        ),
+        Index("ix_action_events_ws_action", "workspace_id", "action_id"),
+    )
