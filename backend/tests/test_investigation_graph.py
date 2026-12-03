@@ -11,7 +11,13 @@ import uuid
 import pytest
 from sqlalchemy import select
 
-from backend.agents.graph import InvestigationDeps, allowed_numbers, allowed_percentages, verify_analysis
+from backend.agents.graph import (
+    InvestigationDeps,
+    allowed_numbers,
+    allowed_percentages,
+    select_diverse_evidence,
+    verify_analysis,
+)
 from backend.agents.investigation import (
     get_investigation,
     postgres_checkpointer,
@@ -350,3 +356,33 @@ def test_llm_provider_selection(monkeypatch):
     assert s.resolved_llm_provider == "anthropic" and s.default_llm_model == s.anthropic_model
     s = Settings(_env_file=None, anthropic_api_key="test-key", llm_provider="openrouter")
     assert s.resolved_llm_provider == "openrouter"
+
+
+def test_summary_and_uncertainty_numbers_are_verified():
+    result = AnalysisResult(
+        summary="Customers report batteries dying. Based on 1 sampled review this is illustrative. 64% are unhappy.",
+        findings=[Finding(statement="Battery dies fast.", evidence=["E1"], confidence="low")],
+        uncertainty="Only 1 review was found. A 40% failure rate cannot be confirmed.",
+    )
+    verified, report = verify_analysis(result, EV, STATS)
+    assert verified.summary == "Customers report batteries dying. Based on 1 sampled review this is illustrative."
+    assert verified.uncertainty == "Only 1 review was found."
+    assert {(r["field"], r["reason"]) for r in report["removed_sentences"]} == {
+        ("summary", "unsupported numbers [64.0]"),
+        ("uncertainty", "unsupported numbers [40.0]"),
+    }
+
+
+def test_evidence_selection_is_diverse_across_queries():
+    from types import SimpleNamespace as H
+
+    q1 = [H(review_id=f"a{i}", excerpt=f"Ice maker stopped working after {i} months", relevance=9.0 - i / 10, score=0)
+          for i in range(10)]
+    q2 = [H(review_id="b1", excerpt="It started leaking water onto the counter", relevance=5.0, score=0),
+          H(review_id="a0", excerpt="Ice maker stopped working after 0 months", relevance=9.0, score=0)]
+    picked = select_diverse_evidence([q1, q2], max_items=5)
+    ids = [h.review_id for h in picked]
+    assert "b1" in ids                     # the second query gets a slot
+    assert ids.count("a0") == 1            # same review never twice
+    assert len([i for i in ids if i.startswith("a")]) == 1  # near-duplicate "stopped working" excerpts collapse
+    assert [h.relevance for h in picked] == sorted((h.relevance for h in picked), reverse=True)
