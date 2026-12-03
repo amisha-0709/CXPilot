@@ -83,7 +83,7 @@ class TopicTagger:
     version: str
     topic_keys: tuple[str, ...] = tuple(t.key for t in TOPICS)
     gate: LinearScorer | None = None  # (1, dim): probability that a sentence reports any problem
-    gate_threshold: float = 0.4
+    gate_threshold: float = 0.5
     unit: str = "passage"  # passage | sentence
 
     def scores(self, X: np.ndarray) -> np.ndarray:
@@ -167,6 +167,6 @@ def load_tagger(path: Path = MODEL_PATH) -> TopicTagger:
         np.array([np.inf if t is None else t for t in data["thresholds"]], dtype=np.float32),
         data["version"],
         gate=LinearScorer(np.array([gate["weights"]]), np.array([gate["bias"]])) if gate else None,
-        gate_threshold=gate["threshold"] if gate else 0.4,
+        gate_threshold=gate["threshold"] if gate else 0.5,
         unit=data.get("unit", "passage"),
     )
