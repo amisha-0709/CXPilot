@@ -16,6 +16,7 @@ from backend.services.launch_pulse import (
     PulseRules,
     build_report,
     investigation_request,
+    investigation_signal,
     launch_candidates,
     launch_dates,
 )
@@ -91,6 +92,10 @@ def test_report_flags_worse_topic_against_age_matched_peers(db_engine, launches)
         assert all(m["verdict"] == "in_line" for m in r.metrics if m["key"] not in (NEGATIVE, "noise"))
 
         question, scope = investigation_request(r, "noise")
+        signal = investigation_signal(r, "noise")
+    assert (signal["launch_reviews_mentioning_topic"], signal["launch_reviews"]) == (20, 40)
+    assert (signal["peer_reviews_mentioning_topic"], signal["peer_reviews"]) == (6, 160)
+    assert signal["verdict"] == "worse_than_normal" and signal["launch_share"] == 0.5
     assert "first 90 days" in question and "noise" in question.lower()
     assert scope.product_ids == ["p1"] and scope.date_from == date(2022, 1, 1) and scope.date_to == date(2022, 4, 1)
 

@@ -82,7 +82,7 @@ class RunSummary:
     pairs_tested: int = 0
     pairs_insufficient_data: int = 0
     alerts: list[Alert] = field(default_factory=list)
-    # significant again, but already alerted within the last recent_months: not a new alert
+    # significant again within an open episode (see run_alerts): not a new alert
     continuing: list[tuple[str, str, str]] = field(default_factory=list)
     rules: dict = field(default_factory=dict)
 
@@ -231,8 +231,12 @@ def run_alerts(
     session: Session, workspace_id: str, as_of: date, *, tagger_version: str, rules: AlertRules = AlertRules()
 ) -> RunSummary:
     """Detect and store alerts for one as-of date. Re-running the same date keeps existing
-    alerts (and their status) unchanged. An issue already alerted in the previous
-    ``recent_months`` months is reported as continuing, not as a new alert."""
+    alerts (and their status) unchanged.
+
+    One alert per episode: an issue that was last significant (when alerted, or
+    in a later run as continuing) within the previous ``recent_months`` months
+    is reported as continuing, and extends that alert's ``last_significant_as_of``.
+    An issue that stays elevated for a year is one alert, not one every few months."""
     as_of = as_of.replace(day=1)
     recent_from = add_months(as_of, -rules.recent_months)
     summary = RunSummary(as_of, recent_from, add_months(recent_from, -rules.baseline_months), rules=asdict(rules))
@@ -242,16 +246,18 @@ def run_alerts(
     for p in sorted(alerting, key=lambda p: (p.q_value, -p.rate_ratio)):
         alert_id = _alert_id(workspace_id, as_of, p)
         earlier = session.scalar(
-            select(Alert.alert_id).where(
+            select(Alert).where(
                 Alert.workspace_id == workspace_id,
                 Alert.scope_type == p.scope_type,
                 Alert.scope_id == p.scope_id,
                 Alert.topic == p.topic,
-                Alert.as_of >= add_months(as_of, -rules.recent_months),
+                func.coalesce(Alert.last_significant_as_of, Alert.as_of) >= add_months(as_of, -rules.recent_months),
                 Alert.as_of < as_of,
-            ).limit(1)
+            ).order_by(Alert.as_of.desc()).limit(1)
         )
-        if earlier:
+        if earlier is not None:
+            if (earlier.last_significant_as_of or earlier.as_of) < as_of:
+                earlier.last_significant_as_of = as_of
             summary.continuing.append((p.scope_type, p.scope_id, p.topic))
             continue
         session.execute(
@@ -260,6 +266,7 @@ def run_alerts(
                 workspace_id=workspace_id,
                 alert_id=alert_id,
                 as_of=as_of,
+                last_significant_as_of=as_of,
                 scope_type=p.scope_type,
                 scope_id=p.scope_id,
                 scope_label=labels.get((p.scope_type, p.scope_id), p.scope_id),
@@ -324,3 +331,24 @@ def investigation_request(alert: Alert) -> tuple[str, InvestigationScope]:
         rating_focus="all",
     )
     return question, scope
+
+
+def investigation_signal(alert: Alert) -> dict:
+    """The statistics behind an alert, handed to the investigation so its answer can cite them."""
+    return {
+        "kind": "emerging_issue_alert",
+        "alert_id": alert.alert_id,
+        "topic": alert.topic,
+        "scope": alert.scope_label,
+        "recent_window": f"{alert.recent_from:%Y-%m} to {add_months(alert.as_of, -1):%Y-%m}",
+        "baseline_window": f"{alert.baseline_from:%Y-%m} to {add_months(alert.recent_from, -1):%Y-%m}",
+        "recent_reviews": alert.recent_reviews,
+        "recent_reviews_mentioning_topic": alert.recent_mentions,
+        "recent_share": round(alert.recent_rate, 4),
+        "baseline_reviews": alert.baseline_reviews,
+        "baseline_reviews_mentioning_topic": alert.baseline_mentions,
+        "baseline_share": round(alert.baseline_rate, 4),
+        "rate_ratio": round(alert.rate_ratio, 2),
+        "q_value": float(f"{alert.q_value:.2g}"),
+        "note": "Mentions come from an automatic topic tagger and are approximate.",
+    }

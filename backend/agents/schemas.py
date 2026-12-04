@@ -8,7 +8,7 @@ review ids, so a citation can always be verified.
 from __future__ import annotations
 
 from datetime import date
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
@@ -90,6 +90,10 @@ class ScopeStats(BaseModel):
     rating_distribution: dict[str, int]
     negative_share: float | None = Field(description="Share of reviews rated 1-3 stars")
     average_rating: float | None
+    signal: dict[str, Any] | None = Field(
+        default=None,
+        description="Statistics that triggered this investigation (alert or Launch Pulse test), passed through unchanged",
+    )
 
 
 class ApprovalDecision(BaseModel):

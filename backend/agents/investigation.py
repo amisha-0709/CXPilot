@@ -71,6 +71,7 @@ def start_investigation(
     question: str,
     scope: InvestigationScope | None = None,
     investigation_id: str | None = None,
+    signal: dict | None = None,
 ) -> InvestigationOutcome:
     investigation_id = investigation_id or f"INV-{uuid.uuid4().hex[:10]}"
     graph = build_graph(deps, checkpointer)
@@ -80,6 +81,7 @@ def start_investigation(
         "investigation_id": investigation_id,
         "question": question,
         "scope_override": scope.model_dump(mode="json", exclude_unset=True) if scope else None,
+        "signal": signal,
     }
     try:
         graph.invoke(initial, config)

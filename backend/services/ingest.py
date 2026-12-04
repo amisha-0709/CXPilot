@@ -36,6 +36,6 @@ def ingest_records(
         ids = [r["review_id"] for r in reviews]
         for i in range(0, len(ids), 5000):
             with session_scope(engine) as s:
-                mentions += tag_reviews(s, workspace_id, tagger, ids[i : i + 5000])
+                mentions += tag_reviews(s, workspace_id, tagger, ids[i : i + 5000], embedder)
     return {"import_batch_id": import_batch_id, "inserted": inserted, "skipped_existing": skipped,
             "embedded": embedded, "topic_mentions": mentions}
