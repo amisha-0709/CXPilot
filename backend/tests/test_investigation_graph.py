@@ -315,6 +315,22 @@ def test_allowed_numbers_include_stats_and_cited_text():
     assert allowed_percentages(STATS, ["only 60% charge after a night"]) == {25.0, 60.0}
 
 
+def test_signal_numbers_may_be_quoted_but_others_are_still_rejected():
+    stats = STATS.model_copy(update={"signal": {
+        "recent_reviews": 114, "recent_reviews_mentioning_topic": 18, "recent_share": 0.1579,
+        "baseline_share": 0.0338, "rate_ratio": 4.67, "recent_window": "2025-02 to 2025-04",
+    }})
+    ok = "Charging complaints rose to 15.8% of 114 recent reviews (18 reviews), 4.67x the 3.4% baseline."
+    for statement, kept in [(ok, True), ("Charging complaints rose to 31% of reviews.", False)]:
+        result = AnalysisResult(summary="s", findings=[Finding(statement=statement, evidence=["E1"], confidence="low")],
+                                uncertainty="u")
+        verified, _ = verify_analysis(result, EV, stats)
+        assert bool(verified.findings) is kept, statement
+    # without the signal the same numbers are unsupported
+    result = AnalysisResult(summary="s", findings=[Finding(statement=ok, evidence=["E1"], confidence="low")], uncertainty="u")
+    assert verify_analysis(result, EV, STATS)[0].findings == []
+
+
 def test_non_transient_errors_are_not_retried(db_engine, checkpointer, seeded):
     class BrokenAnalyst(FakeAnalyst):
         def __call__(self, question, stats, evidence):

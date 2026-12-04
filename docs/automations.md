@@ -82,12 +82,20 @@ There are two **planted** defects:
 
 | Planted defect | Truth | What CXPilot reported |
 |---|---|---|
-| Nimbus Buds Pro: charging complaints 4% → 22% from March 2025 | emerging issue | **Alert in the May 2025 run** (the first run whose 3-month window is mostly post-defect): 15.8% (18/114) vs 3.4% (16/474), ×4.6, q = 0.0006. **No other alert fired** in 12 monthly runs (Oct 2024 – Sep 2025). |
-| Nimbus Buds X2: 25% connectivity complaints in the first 120 days vs 5% for peers | launch issue | Launch Pulse flags the **1–3★ share** as worse than normal (44.5% vs 23.8%, q = 0.0003). It **misses the connectivity topic**: 28.9% vs 17.8%, q = 0.12, not significant. |
+| Nimbus Buds Pro: charging complaints 4% → 22% from March 2025 | emerging issue | **Alert in the May 2025 run** (the first run whose 3-month window is mostly post-defect): 21.9% (25/114) vs 5.7% (27/474), ×3.8, q = 0.00008. Both counts equal the planted ground truth exactly. One alert for the whole episode: later runs report it as *continuing*. |
+| Nimbus Buds X2: 25% connectivity complaints in the first 120 days vs 5% for peers | launch issue | **Launch Pulse flags connectivity** as worse than normal: 27.3% (35/128) vs 5.7% (22/387) for peers at the same age, ×4.7, q = 9e-9. It also flags the 1–3★ share (44.5% vs 23.8%). |
 
-**Why the connectivity problem was missed.** The topic tagger also tags praise ("Easy to pair with my phone") as a connectivity complaint. That inflates the peers' rate from the true 5% to 18% and hides the difference.
+Twelve monthly alert runs (Oct 2024 – Sep 2025) produced five alerts, all caused by the two planted defects:
+- the Nimbus Buds Pro charging alert above;
+- *stopped working* for Nimbus Buds Pro, because the planted charging complaints include "One earbud will not charge anymore";
+- category-level alerts for mock earbuds: connectivity (May 2025, driven by the X2 launch) and charging and stopped working (June 2025, driven by the Pro defect).
 
-The same praise-vs-complaint confusion shows up for comfort ("comfortable and stay in place") and noise ("noise isolation is better"). This scenario is now the regression test for the planned tagger-accuracy work.
+**What changed.** The first topic tagger scored whole passages. It tagged praise ("Easy to pair with my phone") as a connectivity complaint, which inflated the peers' connectivity rate from the true 5% to 18%. That hid the launch defect: 28.9% vs 17.8%, q = 0.12, not significant. It also tagged 84% of the mock's praise-only reviews with some complaint. The sentence-level tagger with a complaint gate ([topics_and_alerts.md](topics_and_alerts.md)) tags none of them.
+
+The scenario is now a regression test (`backend/tests/test_topic_model_regression.py`):
+- every praise sentence must stay untagged;
+- every planted complaint sentence must get its topic;
+- adding praise next to a complaint must not change the tags.
 
 Load it:
 ```bash

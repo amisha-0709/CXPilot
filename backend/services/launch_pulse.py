@@ -277,3 +277,31 @@ def investigation_request(report: LaunchReport, topic: str):
         product_ids=[report.product_id], date_from=report.launch_date, date_to=report.window_end, rating_focus="all"
     )
     return question, scope
+
+
+def investigation_signal(report: LaunchReport, topic: str) -> dict:
+    """The launch-vs-peers numbers for one topic, handed to the investigation so its answer can cite them."""
+    m = next((m for m in report.metrics if m["key"] == topic), None)
+    out = {
+        "kind": "launch_pulse",
+        "report_id": report.report_id,
+        "topic": topic,
+        "product": report.product_label,
+        "launch_date": report.launch_date.isoformat(),
+        "days_covered": report.days_covered,
+        "note": "Peers are same-category products measured over their own first days. "
+        "Mentions come from an automatic topic tagger and are approximate.",
+    }
+    if m is not None:
+        out["launch_reviews"] = m["launch"]["reviews"]
+        out["launch_reviews_mentioning_topic"] = m["launch"]["count"]
+        out["launch_share"] = m["launch"]["rate"]
+        if m.get("peers"):
+            out["peer_products"] = len(report.peer_product_ids)
+            out["peer_reviews"] = m["peers"]["reviews"]
+            out["peer_reviews_mentioning_topic"] = m["peers"]["count"]
+            out["peer_share"] = m["peers"]["rate"]
+        for k in ("ratio", "q_value", "verdict"):
+            if m.get(k) is not None:
+                out[k] = round(m[k], 4) if isinstance(m[k], float) else m[k]
+    return out

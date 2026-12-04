@@ -31,6 +31,7 @@ from backend.services.alerts import (  # noqa: E402
     AlertRules,
     add_months,
     investigation_request,
+    investigation_signal,
     list_alerts,
     run_alerts,
     set_status,
@@ -118,12 +119,13 @@ def cmd_investigate(args, _rules) -> None:
         if a.investigation_id:
             sys.exit(f"alert already has investigation {a.investigation_id}")
         question, scope = investigation_request(a)
+        signal = investigation_signal(a)
     print(f"question: {question}\nscope: {scope.model_dump(mode='json')}")
     deps = InvestigationDeps(
         engine=get_engine(), embedder=get_embedder(), planner=LLMPlanner(), analyst=LLMAnalyst(), reranker=get_reranker()
     )
     with postgres_checkpointer(get_settings().database_url) as cp:
-        out = start_investigation(deps, cp, workspace_id=args.workspace, question=question, scope=scope)
+        out = start_investigation(deps, cp, workspace_id=args.workspace, question=question, scope=scope, signal=signal)
     with session_scope() as s:
         set_status(s, args.workspace, args.alert_id, "investigating", investigation_id=out.investigation_id)
     print(f"{out.investigation_id}: {out.status}")

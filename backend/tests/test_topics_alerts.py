@@ -26,6 +26,7 @@ from backend.services.alerts import (
     evaluate_pairs,
     fisher_greater,
     investigation_request,
+    investigation_signal,
     list_alerts,
     run_alerts,
     set_status,
@@ -72,6 +73,57 @@ def test_tagger_save_load_roundtrip_keeps_untaggable_topics(tmp_path):
     assert np.isinf(loaded.thresholds[0]) and loaded.thresholds[NOISE] == pytest.approx(0.5)
     X = np.asarray(HashingEmbedder().embed(["so loud", "nice"]))
     assert loaded.tag(X) == tagger.tag(X)
+
+
+def sentence_tagger() -> TopicTagger:
+    """Noise when a sentence says "loud", gated by the sentence also saying "too"."""
+    t = loud_tagger()
+    g = 50 * np.asarray(HashingEmbedder().embed(["too"]))
+    return TopicTagger(t.scorer, t.thresholds, "test-sentence", gate=LinearScorer(g, np.array([-1.0])),
+                       gate_threshold=0.5, unit="sentence")
+
+
+class CountingEmbedder(HashingEmbedder):
+    def __init__(self):
+        super().__init__()
+        self.texts: list[str] = []
+
+    def embed(self, texts):
+        self.texts += list(texts)
+        return super().embed(texts)
+
+
+def test_sentence_tagger_scores_each_sentence_and_gates_praise():
+    emb = CountingEmbedder()
+    texts = ["Not loud at all. Battery is great.", "Great sound. It is too loud.", "Way too loud"]
+    X = np.asarray(HashingEmbedder().embed(texts))
+    assert [bool(t) for t in loud_tagger().tag(X)] == [True, True, True]  # passage tagger: "loud" anywhere
+    tags = sentence_tagger().tag_passages(texts, X, emb)
+    assert [[k for k, _ in t] for t in tags] == [[], ["noise"], ["noise"]]
+    # single-sentence passages reuse their stored embedding; only multi-sentence ones are embedded
+    assert emb.texts == ["Not loud at all.", "Battery is great.", "Great sound.", "It is too loud."]
+    with pytest.raises(ValueError):
+        sentence_tagger().tag_passages(texts[:1], X[:1], None)
+    assert sentence_tagger().tag_passages(texts[2:], X[2:], None)[0][0][0] == "noise"
+
+
+def test_sentence_tagger_roundtrip_keeps_gate_and_unit(tmp_path):
+    t = sentence_tagger()
+    t.save(tmp_path / "m.json")
+    loaded = load_tagger(tmp_path / "m.json")
+    assert loaded.unit == "sentence" and loaded.gate is not None
+    texts = ["Not loud at all. Fine.", "It is too loud. Sad."]
+    X = np.asarray(HashingEmbedder().embed(texts))
+    assert loaded.tag_passages(texts, X, HashingEmbedder()) == t.tag_passages(texts, X, HashingEmbedder())
+
+
+def test_split_sentences():
+    from backend.intelligence.sentences import MAX_CHARS, split_sentences
+
+    assert split_sentences("Easy to pair. The left one drops out!") == ["Easy to pair.", "The left one drops out!"]
+    assert split_sentences("Great!!Battery died\nApp v2.1 crashes") == ["Great!!", "Battery died", "App v2.1 crashes"]
+    assert split_sentences("") == [] and split_sentences("ok") == ["ok"]
+    assert all(len(x) <= MAX_CHARS for x in split_sentences("word " * 300))
 
 
 def test_prototype_scorer_prefers_complaint_over_praise():
@@ -186,6 +238,10 @@ def test_alert_fires_for_rising_product_only_and_links_investigation(db_engine, 
         assert len(list_alerts(s, ws, status="dismissed")) == 1
 
         question, scope = investigation_request(s.get(Alert, (ws, alert_id)))
+        signal = investigation_signal(s.get(Alert, (ws, alert_id)))
+    assert signal["kind"] == "emerging_issue_alert" and signal["topic"] == "noise"
+    assert signal["recent_window"] == "2022-01 to 2022-03" and signal["recent_reviews_mentioning_topic"] > 0
+    assert 0 < signal["baseline_share"] < signal["recent_share"] <= 1
     assert "noise" in question.lower() and "January 2022" in question and "March 2022" in question
     assert scope.product_ids == ["p1"] and scope.date_from == date(2022, 1, 1) and scope.date_to == date(2022, 4, 1)
 
@@ -205,3 +261,37 @@ def test_no_baseline_means_no_test(db_engine, noisy_workspace):
     with session_scope(db_engine) as s:
         run = run_alerts(s, ws, date(2021, 6, 1), tagger_version="test-loud", rules=AlertRules())
     assert run.pairs_tested == 0 and run.alerts == [] and run.pairs_insufficient_data > 0
+
+
+def test_long_running_issue_is_one_alert_episode(db_engine):
+    """p1 goes from ~5% to 40% 'loud' in Jan 2022 and stays there all year: one alert, whose episode
+    keeps extending, rather than a fresh alert every recent_months."""
+    ws = f"ws_{uuid.uuid4().hex[:8]}"
+    rows, n, month = [], 0, date(2021, 1, 1)
+    while month < date(2023, 1, 1):
+        for pid in ("p1", "p2"):
+            for i in range(20):
+                loud = (pid == "p1" and month >= date(2022, 1, 1) and i < 8) or (i == 0 and month.month % 2 == 0)
+                rows.append(_review(f"r{n}", pid, "it is loud and annoying" if loud else "works fine and looks nice", month, ws))
+                n += 1
+        month = add_months(month, 1)
+    with session_scope(db_engine) as s:
+        review_store.load_batch(s, workspace_id=ws, import_batch_id="b1", source="test", dataset_id=None,
+                                products=[product("p1", ws=ws), product("p2", ws=ws)], reviews=rows)
+        review_store.embed_missing(s, ws, HashingEmbedder())
+    tag_workspace(db_engine, ws, loud_tagger())
+    rules = AlertRules(min_recent_reviews=40, min_baseline_reviews=100, min_recent_mentions=5)
+    significant_months = []
+    month = date(2022, 2, 1)
+    while month <= date(2023, 1, 1):
+        with session_scope(db_engine) as s:
+            run = run_alerts(s, ws, month, tagger_version="test-loud", rules=rules)
+            if any(a.scope_id == "p1" for a in run.alerts) or ("product", "p1", "noise") in run.continuing:
+                significant_months.append(month)
+        month = add_months(month, 1)
+    with session_scope(db_engine) as s:
+        p1 = [a for a in list_alerts(s, ws) if a.scope_type == "product" and a.scope_id == "p1"]
+        assert len(p1) == 1
+        assert p1[0].last_significant_as_of == significant_months[-1]
+    # the issue stayed significant beyond the first alert's own window, so the episode had to extend
+    assert significant_months[-1] > add_months(p1[0].as_of, rules.recent_months)

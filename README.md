@@ -14,7 +14,7 @@ Product Launch Pulse reports and trackable actions.
 | Postgres + pgvector storage with workspace isolation and import provenance (Alembic) | Implemented, tested |
 | Evidence retrieval: passage embeddings, hybrid vector + keyword search, cross-encoder rerank | Implemented, tested |
 | LangGraph investigation: plan → retrieve → analyze → verify → human approval (Postgres checkpoints) → action + audit trail | Implemented, tested with fake LLMs; live end-to-end run with the Claude API (`claude-haiku-5-5`) on the demo workspace |
-| Complaint topics (20-topic taxonomy, tagger trained on Claude-labelled passages), monthly trends with counts | Implemented, tested; accuracy measured on held-out labels ([details](docs/topics_and_alerts.md)) |
+| Complaint topics (20-topic taxonomy, sentence-level tagger with a complaint gate, trained on Claude-labelled sentences), monthly trends with counts | Implemented, tested; held-out micro F1 0.58, and praise is not tagged on the mock ground truth ([details](docs/topics_and_alerts.md)) |
 | Emerging-issue alerts: recent vs baseline window, Fisher exact test, Benjamini-Hochberg, minimum-n rules, one-command investigation | Implemented, tested; replayed on the demo workspace |
 | Launch Pulse: first N days vs age-matched category peers, ok / no-baseline / insufficient-data states, investigation hand-off | Implemented, tested; run on the demo workspace ([details](docs/launch_pulse.md)) |
 | HTTP API (FastAPI, API-key auth) and web app (Streamlit): overview, alerts, Launch Pulse, topics, investigations with approve/reject, action tracker, CSV import | Implemented, tested (API); UI checked against the demo workspace ([details](docs/web_app.md)) |

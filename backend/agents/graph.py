@@ -48,6 +48,7 @@ class InvestigationState(TypedDict, total=False):
     investigation_id: str
     question: str
     scope_override: dict | None
+    signal: dict | None
     plan: dict
     scope: dict
     stats: dict
@@ -127,7 +128,31 @@ def allowed_numbers(stats: ScopeStats, excerpts: list[str]) -> set[float]:
             allowed |= _numbers_in(d.replace("-", " "))
     for text in excerpts:
         allowed |= _numbers_in(text, percent=False)
+    for v in _signal_values(stats):
+        allowed |= {v, round(v, 2), round(v, 1), float(round(v))}
     return allowed
+
+
+def _signal_values(stats: ScopeStats) -> list[float]:
+    """Numeric values in the triggering signal (alert / Launch Pulse statistics), at any depth."""
+    out: list[float] = []
+
+    def walk(v):
+        if isinstance(v, bool):
+            return
+        if isinstance(v, (int, float)):
+            out.append(float(v))
+        elif isinstance(v, dict):
+            for x in v.values():
+                walk(x)
+        elif isinstance(v, (list, tuple)):
+            for x in v:
+                walk(x)
+        elif isinstance(v, str):
+            out.extend(_numbers_in(v.replace("-", " "), percent=False))
+
+    walk(stats.signal or {})
+    return out
 
 
 def allowed_percentages(stats: ScopeStats, excerpts: list[str]) -> set[float]:
@@ -136,6 +161,9 @@ def allowed_percentages(stats: ScopeStats, excerpts: list[str]) -> set[float]:
     if stats.negative_share is not None:
         pct = stats.negative_share * 100
         allowed |= {round(pct, 1), float(round(pct))}
+    for v in _signal_values(stats):
+        if 0 <= v <= 1:  # shares in the signal may be quoted as percentages
+            allowed |= {round(v * 100, 1), float(round(v * 100))}
     for text in excerpts:
         allowed |= _numbers_in(text, percent=True)
     return allowed
@@ -340,7 +368,7 @@ def build_graph(deps: InvestigationDeps, checkpointer=None):
             ).model_dump()
             for i, h in enumerate(hits, start=1)
         ]
-        return {"stats": stats.model_dump(), "evidence": evidence}
+        return {"stats": {**stats.model_dump(), "signal": state.get("signal")}, "evidence": evidence}
 
     def route_after_retrieve(state: InvestigationState) -> Literal["analyze", "insufficient"]:
         return "analyze" if state["evidence"] else "insufficient"

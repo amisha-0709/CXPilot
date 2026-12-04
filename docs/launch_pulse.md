@@ -46,17 +46,16 @@ python scripts/launch_pulse.py investigate LP-16d199f3b0 comfort_fit  # LangGrap
 ## Demo results
 **TOZO T12 earbuds** (`LP-16d199f3b0`), first 90 days, status `ok`:
 - 97 reviews, 4.49★, against 6 headphone peers (438 reviews, 4.18★).
-- **Comfort/fit is flagged worse than normal:** 42.3% (41/97) vs 25.6% (112/438) pooled, with a peer range of 18.4–52.8%, ×1.7, q = 0.04.
-- The investigation it launched (`INV-a6e9aae085`) found a *mixed* picture:
-  - real "falls out during exercise" complaints;
-  - but also several passages praising a secure fit.
+- **Nothing is flagged.** Comfort/fit is 24.7% (24/97) vs 18.9% (83/438), in line (q = 0.54).
+- **With the first, passage-level tagger, the same report flagged comfort/fit as worse than normal** (42.3% vs 25.6%, q = 0.04):
+  - The investigation it launched (`INV-a6e9aae085`) found a *mixed* picture: real "falls out during exercise" complaints, but also several passages praising a secure fit. It proposed no action.
+  - That praise was being counted as complaints. The sentence-level tagger no longer counts it, and the flag went away. See [topics_and_alerts.md](topics_and_alerts.md).
 
-  It therefore proposed no action. This is a known limit of the current topic tagger, which favours recall over precision.
-
-**Popglory smartwatch** (`LP-4c3e9e0d6e`): battery complaints were **better than normal**, 15.3% vs 31.2% (q = 0.015).
+**Popglory smartwatch** (`LP-4c3e9e0d6e`): battery complaints are **better than normal**, 9.0% (10/111) vs 29.7% (156/526), q = 0.00003. With the first tagger this was 15.3% vs 31.2%, q = 0.015.
 
 **Google Pixel 4a** (`LP-6bcf18c2a5`): `no_baseline`, because only 2 smartphone peers have 30 or more reviews in their first 90 days.
 
 ## Limits
 - The demo sample keeps up to about 1,500 reviews per product across its whole life, so early-window volumes are small (typically 30–300 reviews). Most categories have only 3–12 qualifying peers.
 - Topic rates inherit the tagger's precision (see topics doc). Read verdicts as "look here", and confirm with the investigation before acting.
+- An investigation started from a report receives the launch and peer numbers for that topic (`STATS.signal`), so its answer can say whether the reviews support them.
