@@ -33,55 +33,54 @@ review passages (already embedded) ─► topic tagger ─► topic_mentions
 
 A passage is tagged only when it *reports a problem* with that aspect. "Battery lasts all day" is not a battery complaint. One passage can have several topics.
 
-**Tagger** (`backend/intelligence/topic_tagger.py`, version `sentence-gate0.5-cal-C1.0-n12302`):
+**Tagger** (`backend/intelligence/topic_tagger.py`, version `encoder-bge-small-en-v1.5-e5-n12302`):
 1. Each passage is split into sentences (`backend/intelligence/sentences.py`).
-2. Every sentence is embedded with MiniLM. Single-sentence passages, which include most titles, reuse their stored passage embedding.
-3. Two kinds of logistic-regression heads score each sentence:
-   - **a complaint gate:** "does this sentence report any problem?". Sentences it scores below 0.5 get no topic.
-   - **one head per topic**, each with its own threshold.
-4. A passage gets a topic when any of its sentences does.
+2. Every sentence goes through a **fine-tuned encoder**: `BAAI/bge-small-en-v1.5` (33M parameters), trained end to end on the labelled sentences, with one linear output per topic over its mean-pooled output.
+3. Each topic has its own threshold. A passage gets a topic when any of its sentences reaches it.
 
-Scoring sentences keeps praise in one sentence ("Easy to pair with my phone") from turning the passage it sits in into a complaint. The gate stops praise that is about a topic ("Battery easily lasts my whole workday") from being tagged as that topic.
+Scoring sentences keeps praise in one sentence ("Easy to pair with my phone") from turning the passage it sits in into a complaint. Fine-tuning taught the encoder itself the difference between topic-shaped praise ("Battery easily lasts my whole workday") and a complaint. The earlier tagger needed a separate complaint gate for that; this one does not (with or without a gate it scores the same).
 
-The topic thresholds are **count-calibrated**: in cross-validation, each topic tags as many passages as the labels contain. Topic rates are therefore not inflated by thresholds tuned for recall. This also scored slightly better F1 than F1-optimal thresholds (0.578 vs 0.569), because those over-predicted weak topics by up to 1.7×.
+The encoder is published as the Hugging Face model repo [`ammu0709/cxpilot-topic-tagger`](https://huggingface.co/ammu0709/cxpilot-topic-tagger). `backend/intelligence/topic_model.json` pins it by revision and holds the head, thresholds and metrics, so a given tagger version always produces the same tags. Training and publishing: `scripts/train_topic_encoder.py` (about 45 minutes on 4 CPU cores).
 
-The weights, thresholds and metrics are in `backend/intelligence/topic_model.json`.
+The topic thresholds are **count-calibrated**: on labelled passages the model did not train on, each topic tags as many passages as the labels contain, so topic rates are not inflated.
 
 **How it was trained and measured.**
 1. Claude (`claude-haiku-5-5`) labelled 5,972 random passages, 60% from 1–3★ reviews and 40% from 4–5★ (`scripts/label_topics.py`). It then labelled them again **sentence by sentence**: 12,302 sentences (`--sentences`).
-2. The passages were split by review into 3,576 for training and 2,395 held out. Thresholds come from 5-fold cross-validation on the training part, grouped by review.
-3. The numbers below are on the held-out part, against passage labels derived from the sentence labels (`scripts/evaluate_topics.py --sentence-labels …`).
-4. The same script also checks each tagger against the mock connector's planted ground truth (see [automations.md](automations.md#mock-connector-labelled)).
+2. The passages were split by review: 40% held out (2,395 passages) for the numbers below. Of the rest, 80% of reviews trained the evaluated model and 20% set its thresholds.
+3. The numbers are on the held-out part, against passage labels derived from the sentence labels. The mock connector's planted ground truth is checked too (see [automations.md](automations.md#mock-connector-labelled)).
+4. The saved model is the same recipe trained on **all** labelled sentences. Its thresholds are set so that, on 20,000 unlabelled demo passages, each topic is tagged as often as by the evaluated model.
 
-| Tagger | Micro F1 | Macro F1 | "Any complaint?" F1 | Mock: praise-only reviews tagged |
+| Tagger | Micro F1 | Macro F1 | Held-out 4–5★ passages flagged (labelled: 18.7%) | Mock: praise-only tagged / unplanted topics per 100 |
 |---|---|---|---|---|
-| Seed-phrase similarity (no training) | 0.38 | 0.38 | 0.67 | not measured |
-| Logistic regression on passage embeddings (previous) | 0.52 | 0.51 | 0.80 (P 0.77) | **84%** |
-| Sentence heads, no gate | 0.58 | 0.57 | 0.82 | 61% |
-| **Sentence heads + complaint gate (used)** | **0.58** | **0.57** | **0.82** (P 0.87, R 0.78) | **0%** |
+| Seed-phrase similarity (no training) | 0.38 | 0.38 | not measured | not measured |
+| Logistic regression on MiniLM passage embeddings | 0.52 | 0.51 | not measured | 84% / not measured |
+| MiniLM sentence heads + complaint gate (previous) | 0.58 | 0.57 | 24.0% | 0% / 6.3 |
+| **Fine-tuned bge-small sentence encoder (used)** | **0.67** (P 0.68, R 0.66) | **0.67** | **18.8%** | **0% / 0.0** |
 
 The seed-phrase row was measured against the earlier passage labels. The other rows use the same held-out passages.
 
-On real reviews the gate adds little F1; its value is precision on positive text:
-- On the mock set, praise-only reviews tagged fall from 61% to 0%.
-- On held-out 4–5★ passages, the tagger flags 24.0%, against 18.7% that really contain a complaint. Gate cut-offs of 0.3 and 0.4 flagged 29.4% and 27.5%.
+The mock set has 2,621 reviews with five planted complaint topics. The used tagger finds every planted complaint with precision and recall 1.00 for all five, tags no praise-only review, and adds no unplanted topics.
 
-On the mock set, the used tagger finds every planted complaint (recall 1.00 for all five planted topics). Charging, connectivity, battery and comfort have no false positives. The remaining extra tags are defensible:
-- "The audio cuts out because the connection is unstable" is also tagged as sound quality;
-- "will not charge anymore" is also tagged as stopped working.
+Every topic improved. Held-out F1 per topic now ranges from 0.83 (charging) and 0.74–0.76 (stopped working, support and warranty, connectivity, noise, accuracy) down to 0.52–0.59 (core function, software, not as described, setup, build quality, sound quality).
 
-Per topic, held-out F1 ranges from 0.68–0.73 (stopped working, support and warranty, charging, accuracy) down to 0.42–0.44 (core function, build quality, not as described).
+**What was compared** (same split; thresholds on the 20% threshold part, so the current tagger scores 0.57 here, not 0.58):
 
-The gate cut-off (0.5) and the calibration were chosen by comparing variants on these held-out passages and the mock set:
-- a softer, multiplicative gate lowered F1 to 0.51;
-- cut-offs from 0.3 to 0.5 all scored micro F1 0.578–0.580, so the choice rested on the mock and 4–5★ checks above.
+| Model | Micro F1 |
+|---|---|
+| Frozen MiniLM + linear heads (the previous approach) | 0.57 |
+| Frozen mpnet-base + linear heads | 0.59 |
+| Frozen bge-small + linear heads | 0.62 |
+| Fine-tuned MiniLM | 0.64 |
+| **Fine-tuned bge-small** | **0.67** |
 
-Because choices were made while looking at the held-out passages, treat the reported F1 as slightly optimistic.
+**How good can it get?** Claude's two labelling passes over the same passages (whole passage, then sentence by sentence) agree at micro F1 0.82. That is a rough ceiling for any tagger trained on these labels. The current tagger is about two thirds of the way from the old one to that ceiling. More labelled sentences for the weakest topics (core function, not as described, setup) are the most likely next gain.
+
+The base model, number of epochs and dropping the gate were chosen while looking at held-out scores (the per-epoch scores of the runs above). Treat the reported F1 as slightly optimistic.
 
 **Limits:**
 - The labels are *silver*: they come from an LLM, not from people. A human-labelled check is still the best next step.
 - Absolute rates are approximate. Treat topic shares as relative signals, comparable over time and across products tagged by the same tagger version.
-- Retagging the whole workspace now embeds sentences. For the 325,581 demo passages that takes about 16 minutes on 4 CPU cores, instead of 45 seconds. New imports are tagged as they are loaded.
+- Retagging the whole workspace runs every sentence through the encoder (about 340 sentences a second on 4 CPU cores). For the 325,581 demo passages that takes about 35–40 minutes (measured figure follows the retag). The encoder (130 MB) is downloaded on first use. New imports are tagged as they are loaded.
 
 The labelled passages contain review text, so they stay in local, git-ignored files and are not committed.
 
