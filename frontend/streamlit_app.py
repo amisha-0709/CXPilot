@@ -226,7 +226,7 @@ def trend_chart(points: list[dict], title: str) -> None:
 def topics_page() -> None:
     st.header("Complaint topics & trends")
     st.caption("Share of English reviews with at least one passage tagged with the complaint topic. "
-               "Tagger: sentence-level heads with a complaint gate (praise is not counted), held-out micro F1 0.58 "
+               "Tagger: a sentence encoder fine-tuned on review sentences (praise is not counted), held-out micro F1 0.67 "
                "against Claude labels; "
                "read shares as relative signals.")
     products = get(f"{W}/products")
