@@ -80,7 +80,7 @@ The base model, number of epochs and dropping the gate were chosen while looking
 **Limits:**
 - The labels are *silver*: they come from an LLM, not from people. A human-labelled check is still the best next step.
 - Absolute rates are approximate. Treat topic shares as relative signals, comparable over time and across products tagged by the same tagger version.
-- Retagging the whole workspace runs every sentence through the encoder (about 340 sentences a second on 4 CPU cores). For the 325,581 demo passages that takes about 35–40 minutes (measured figure follows the retag). The encoder (130 MB) is downloaded on first use. New imports are tagged as they are loaded.
+- Retagging the whole workspace runs every sentence through the encoder (about 340 sentences a second on 4 CPU cores). For the 325,581 demo passages that took 35 minutes (2,068 s of tagging). The encoder (130 MB) is downloaded on first use. New imports are tagged as they are loaded.
 
 The labelled passages contain review text, so they stay in local, git-ignored files and are not committed.
 
@@ -115,13 +115,13 @@ python scripts/topics.py trend stopped_working --product amz23-p-B07NVJP82G --fr
 
 Each alert stores every input of the test, including counts, rates, p, q and the number of tests, plus the tagger version and up to 8 evidence reviews. That makes it possible to check any alert by hand.
 
-**Replay on the demo workspace** (`scan --from 2021-01-01 --to 2023-09-01`, 33 monthly runs) produces **91 new alerts**, about 2–3 a month. 34 of them stayed significant in later runs and were reported as *continuing* instead of being alerted again. Example:
+**Replay on the demo workspace** (`scan --from 2021-01-01 --to 2023-09-01`, 33 monthly runs) produces **84 new alerts**, about 2–3 a month. 35 of them stayed significant in later runs and were reported as *continuing* instead of being alerted again. Example:
 
-> **ALR-202201-a8c474ad**, stopped working, AGLUCKY countertop ice maker: 34.8% (40/115) of reviews in Oct–Dec 2021 vs 17.2% (81/470) in the baseline year · ×2.0 · p = 5.5e-05, q = 0.014 over 1,140 tests.
+> **ALR-202110-d4a537f9**, stopped working, AGLUCKY countertop ice maker: 20.7% (40/193) of reviews in Jul–Sep 2021 vs 9.6% (30/312) in the baseline year · ×2.1 · p = 0.00043, q = 0.042 over 1,380 tests. Evidence: "Had it for maybe 2 weeks and it completely quit working", "This ice maker died after 6 months of use".
 
-This is the same early-failure pattern that the earlier manual investigation found.
+This is the same early-failure pattern that the earlier manual investigation found, now caught three months sooner. The previous taggers first alerted it in the January 2022 run (`ALR-202201-a8c474ad`: 34.8% (40/115) vs 17.2% (81/470), q = 0.014). That alert has an investigation (`INV-885103f09a`), so it was kept when the alerts were replayed; it is stored with the tagger version that produced it, and the new scans report it as *continuing* until August 2022.
 
-The first tagger produced 79 alerts. The sentence-level tagger finds more, most likely because praise no longer inflates the baselines; there is no ground truth for the demo data to confirm this. Spot-checks of new alerts showed on-topic complaints as evidence, for example tablets "stopped working after a week" and support "won't let me get another". A borderline case is a power bank's "won't charge my phone" tagged as connectivity (q = 0.049).
+Alert counts by tagger: passage-level 79, sentence-level with a complaint gate 91, fine-tuned encoder 84. The encoder tags fewer reviews with every topic (battery −32%, display −29%, leaks −49%, overheating −47%), which fits the lower praise false-positive rate measured above. Stopped working is the most common alert topic (29 of 84), then charging and support/warranty (8 each). There is no ground truth for the demo data, so these numbers show the effect of the tagger, not which is right; the mock connector below is the check with ground truth.
 
 The demo data is historical and ends in September 2023, so every run takes an explicit `--as-of` (replay mode). FDR is controlled within each run, not across the 33 runs of a scan.
 
@@ -129,7 +129,7 @@ The demo data is historical and ends in September 2023, so every run takes an ex
 python scripts/alerts.py run --as-of 2022-01-01
 python scripts/alerts.py scan --from 2021-01-01 --to 2023-09-01
 python scripts/alerts.py list --status open
-python scripts/alerts.py show ALR-202201-a8c474ad
+python scripts/alerts.py show ALR-202110-d4a537f9
 python scripts/alerts.py investigate ALR-202201-a8c474ad   # status → investigating
 python scripts/alerts.py dismiss ALR-...
 ```

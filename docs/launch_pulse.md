@@ -46,12 +46,12 @@ python scripts/launch_pulse.py investigate LP-16d199f3b0 comfort_fit  # LangGrap
 ## Demo results
 **TOZO T12 earbuds** (`LP-16d199f3b0`), first 90 days, status `ok`:
 - 97 reviews, 4.49★, against 6 headphone peers (438 reviews, 4.18★).
-- **Nothing is flagged.** Comfort/fit is 24.7% (24/97) vs 18.9% (83/438), in line (q = 0.54).
+- **Nothing is flagged.** Comfort/fit is 13.4% (13/97) vs 13.5% (59/438), in line (q = 1). With the sentence-gate tagger it was 24.7% vs 18.9% (q = 0.54).
 - **With the first, passage-level tagger, the same report flagged comfort/fit as worse than normal** (42.3% vs 25.6%, q = 0.04):
   - The investigation it launched (`INV-a6e9aae085`) found a *mixed* picture: real "falls out during exercise" complaints, but also several passages praising a secure fit. It proposed no action.
-  - That praise was being counted as complaints. The sentence-level tagger no longer counts it, and the flag went away. See [topics_and_alerts.md](topics_and_alerts.md).
+  - That praise was being counted as complaints. The sentence-level taggers no longer count it, and the flag went away. See [topics_and_alerts.md](topics_and_alerts.md).
 
-**Popglory smartwatch** (`LP-4c3e9e0d6e`): battery complaints are **better than normal**, 9.0% (10/111) vs 29.7% (156/526), q = 0.00003. With the first tagger this was 15.3% vs 31.2%, q = 0.015.
+**Popglory smartwatch** (`LP-4c3e9e0d6e`): battery complaints are **better than normal**, 4.5% (5/111) vs 25.9% (136/526), q = 1.2e-06, and so are app/software complaints, 9.0% (10/111) vs 21.9% (115/526), q = 0.015. With the first tagger battery was 15.3% vs 31.2% (q = 0.015), and with the sentence-gate tagger 9.0% vs 29.7% (q = 0.00003).
 
 **Google Pixel 4a** (`LP-6bcf18c2a5`): `no_baseline`, because only 2 smartphone peers have 30 or more reviews in their first 90 days.
 
