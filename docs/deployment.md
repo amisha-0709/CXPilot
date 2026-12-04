@@ -3,6 +3,8 @@
 The public demo runs at no cost on **Streamlit Community Cloud**. It needs no login and is reachable from anywhere.
 Postgres (with pgvector), the API and the web app all run inside the single Streamlit app.
 
+**Live app:** https://cxpilot.streamlit.app/
+
 Hugging Face Docker Spaces were tried first. They now require a paid PRO plan, so the Hugging Face side is used
 only for free file hosting: the database snapshot lives in the public dataset
 [`ammu0709/cxpilot-demo-db`](https://huggingface.co/datasets/ammu0709/cxpilot-demo-db).
@@ -81,7 +83,7 @@ Behind a TLS-inspecting proxy, also pass `--secret id=extra_ca,src=<ca.pem>` and
 - all seven pages render (157,507 reviews; demo + mock workspaces);
 - the Investigate buttons are disabled and the public-demo notice shows.
 
-The live app itself has not been opened yet; it goes up once the steps above are done.
+The live app was published at https://cxpilot.streamlit.app/ by the repository owner.
 
 **Docker image.**
 - It restores all 157,507 reviews and starts in about 6 seconds.
