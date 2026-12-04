@@ -17,3 +17,6 @@ datasets/processed/
 # Misc
 .DS_Store
 .ipynb_checkpoints/
+
+# database snapshot for deployment (uploaded separately)
+deploy/data/
