@@ -17,14 +17,16 @@ from backend.intelligence.topic_tagger import load_tagger
 
 @pytest.fixture(scope="module")
 def model():
+    tagger = load_tagger()
     try:
         from backend.intelligence.embeddings import get_embedder
 
         embedder = get_embedder()
         embedder.embed(["warm up"])
+        tagger.scorer.scores_text(["warm up"])
     except Exception as exc:  # model weights not available offline
-        pytest.skip(f"sentence embedder unavailable: {exc}")
-    return load_tagger(), embedder
+        pytest.skip(f"models unavailable: {exc}")
+    return tagger, embedder
 
 
 def _tags(model, texts):
@@ -33,9 +35,10 @@ def _tags(model, texts):
     return [{k for k, _ in t} for t in tagger.tag_passages(texts, X, embedder)]
 
 
-def test_saved_model_is_sentence_level_with_gate():
+def test_saved_model_is_a_pinned_sentence_encoder():
     tagger = load_tagger()
-    assert tagger.unit == "sentence" and tagger.gate is not None
+    assert tagger.unit == "sentence" and tagger.scorer.reads_text
+    assert tagger.scorer.revision, "the encoder must be pinned to a revision so tags are reproducible"
 
 
 def test_praise_is_not_a_complaint(model):
