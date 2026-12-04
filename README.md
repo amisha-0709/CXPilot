@@ -4,8 +4,10 @@ AI-powered customer experience intelligence and product quality monitoring for c
 CXPilot turns English-language customer reviews into evidence-backed insights, emerging-issue alerts,
 Product Launch Pulse reports and trackable actions.
 
+**Live demo:** free, no login, on Streamlit Community Cloud; publishing steps and behaviour in [deployment](docs/deployment.md).
+
 ## Status
-**Early build: data foundation.** Features are listed only once they run and are tested.
+Features are listed only once they run and are tested.
 
 | Area | Status |
 |---|---|
@@ -26,6 +28,7 @@ Product Launch Pulse reports and trackable actions.
 - [Data sources](docs/data_sources.md): what the demo data is, how to build it, schema mapping, limitations
 - [Evidence retrieval](docs/retrieval.md): storage, search pipeline, and the measurements behind each choice
 - [Investigation workflow](docs/investigation_workflow.md): the LangGraph graph, guarantees, action lifecycle
+- [Deployment](docs/deployment.md): free public demo on Streamlit Community Cloud, plus a Docker alternative
 - [Topics, trends and alerts](docs/topics_and_alerts.md): taxonomy, tagger accuracy, alert test and rules
 - [Launch Pulse](docs/launch_pulse.md): age-matched baseline, report states, tests
 - [API and web app](docs/web_app.md): running it, endpoints, CSV format

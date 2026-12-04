@@ -115,7 +115,7 @@ api = APIRouter(prefix="/workspaces/{ws}", dependencies=[Depends(require_api_key
 
 @app.get("/health")
 def health() -> dict:
-    return {"status": "ok"}
+    return {"status": "ok", "llm_enabled": get_settings().llm_enabled}
 
 
 @app.get("/workspaces", dependencies=[Depends(require_api_key)])
@@ -293,6 +293,11 @@ def _queue_investigation(
     bg: BackgroundTasks, svc: Services, session: Session, ws: str, question: str, scope: InvestigationScope | None,
     on_queued=None, signal: dict | None = None,
 ) -> str:
+    if not get_settings().llm_enabled:
+        raise HTTPException(
+            503, "New investigations are turned off on this deployment (no LLM key configured). "
+            "Stored investigations can still be opened and approved."
+        )
     investigation_id = f"INV-{uuid.uuid4().hex[:10]}"
     # Row created now so the id is visible immediately; the graph's start node updates it.
     session.execute(

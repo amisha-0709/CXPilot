@@ -52,7 +52,7 @@ def ws(client):
 
 
 def test_health_and_api_key(client, monkeypatch):
-    assert client.get("/health").json() == {"status": "ok"}
+    assert client.get("/health").json() == {"status": "ok", "llm_enabled": True}
     monkeypatch.setenv("CXPILOT_API_KEY", "s3cret")
     get_settings.cache_clear()
     try:
@@ -148,3 +148,17 @@ def test_alerts_and_launch_pulse_endpoints(client, ws):
     assert client.get(f"/workspaces/{name}/launch-pulse/{rep['report_id']}").json()["report_id"] == rep["report_id"]
     assert client.get(f"/workspaces/{name}/launch-pulse").json()[0]["status"] == "insufficient_data"
     assert client.post(f"/workspaces/{name}/launch-pulse", json={"product_id": "nope"}).status_code == 404
+
+
+def test_investigations_can_be_turned_off(client, monkeypatch, db_engine):
+    from backend.config.settings import get_settings
+    from backend.database.session import session_scope
+    from backend.services.review_store import ensure_workspace
+
+    with session_scope(db_engine) as s:
+        ensure_workspace(s, "demo_off")
+
+    monkeypatch.setattr(get_settings(), "llm_enabled", False)
+    assert client.get("/health").json()["llm_enabled"] is False
+    r = client.post("/workspaces/demo_off/investigations", json={"question": "Why do ice makers fail?"})
+    assert r.status_code == 503 and "turned off" in r.json()["detail"]

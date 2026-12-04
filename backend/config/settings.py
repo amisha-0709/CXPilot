@@ -39,6 +39,9 @@ class Settings(BaseSettings):
     llm_base_url: str = "https://openrouter.ai/api/v1"
     llm_model: str = "anthropic/claude-haiku-5.5"
     llm_api_key: str | None = None
+    # False on public demo deployments without an LLM key: stored investigations stay readable,
+    # starting new ones returns 503 instead of failing (or spending someone's credits).
+    llm_enabled: bool = True
 
     @property
     def resolved_llm_provider(self) -> str:

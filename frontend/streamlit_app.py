@@ -63,6 +63,7 @@ def pct(x) -> str:
 # ------------------------------------------------------------------ sidebar
 
 workspaces = [w["workspace_id"] for w in get("/workspaces")]
+LLM_ON = get("/health").get("llm_enabled", True)  # off on the public demo: no new LLM calls
 default_ws = os.environ.get("CXPILOT_WORKSPACE", "demo")
 with st.sidebar:
     st.title("CXPilot")
@@ -73,6 +74,9 @@ with st.sidebar:
         ["Overview", "Alerts", "Launch Pulse", "Topics & trends", "Investigations", "Actions", "Import CSV"],
         label_visibility="collapsed",
     )
+    if not LLM_ON:
+        st.info("Public demo: stored investigations can be browsed and approved, but starting new ones "
+                "(which call an LLM) is turned off. Changes made here reset when the app restarts.")
     st.divider()
     st.caption(
         "Demo workspace: Amazon Reviews 2023 (McAuley Lab), research use only; historical data ending 2023. "
@@ -190,7 +194,7 @@ def alerts_page() -> None:
     c1, c2 = st.columns(2)
     if a["investigation_id"]:
         c1.button("Open investigation", on_click=open_investigation, args=(a["investigation_id"],))
-    elif c1.button("Investigate with AI", type="primary"):
+    elif c1.button("Investigate with AI", type="primary", disabled=not LLM_ON):
         open_investigation(start_and_wait(f"{W}/alerts/{a['alert_id']}/investigate"))
         st.rerun()
     if a["status"] == "open" and c2.button("Dismiss"):
@@ -222,7 +226,8 @@ def trend_chart(points: list[dict], title: str) -> None:
 def topics_page() -> None:
     st.header("Complaint topics & trends")
     st.caption("Share of English reviews with at least one passage tagged with the complaint topic. "
-               "Tagger: logistic regression on passage embeddings, held-out micro F1 0.54 against Claude labels; "
+               "Tagger: sentence-level heads with a complaint gate (praise is not counted), held-out micro F1 0.58 "
+               "against Claude labels; "
                "read shares as relative signals.")
     products = get(f"{W}/products")
     cats = sorted({p["product_category"] for p in products})
@@ -327,7 +332,7 @@ def launch_page() -> None:
             st.button("Open investigation", on_click=open_investigation, args=(r["investigation_id"],))
         else:
             topic = st.selectbox("Investigate topic", [m["key"] for m in worse], format_func=lambda k: TOPICS[k])
-            if st.button("Investigate with AI", type="primary"):
+            if st.button("Investigate with AI", type="primary", disabled=not LLM_ON):
                 open_investigation(start_and_wait(f"{W}/launch-pulse/{r['report_id']}/investigate", {"topic": topic}))
                 st.rerun()
 
@@ -337,7 +342,7 @@ def investigations_page() -> None:
     with st.expander("Ask a new question", expanded=not st.session_state.get("investigation")):
         with st.form("ask"):
             q = st.text_area("Question", placeholder="Why are customers unhappy with countertop ice makers?")
-            if st.form_submit_button("Investigate", type="primary") and q.strip():
+            if st.form_submit_button("Investigate", type="primary", disabled=not LLM_ON) and q.strip():
                 st.session_state["investigation"] = start_and_wait(f"{W}/investigations", {"question": q.strip()})
     items = get(f"{W}/investigations")
     if not items:
