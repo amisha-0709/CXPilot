@@ -11,6 +11,11 @@ Two interchangeable scorers share one interface (``scores(X) -> (n, topics)``):
 labelled data (scripts/evaluate_topics.py) and saved to ``topic_model.json``
 next to this file.
 
+- ``EncoderScorer``: a sentence encoder fine-tuned on the labelled sentences, with a
+  linear head over its mean-pooled output. It reads text, not stored embeddings, and
+  is what the saved tagger uses (scripts/train_topic_encoder.py). The encoder weights
+  live in a Hugging Face model repo pinned by revision in ``topic_model.json``.
+
 A tagger works on one of two units:
 
 - ``passage``: one score per stored passage embedding.
@@ -76,6 +81,53 @@ class LinearScorer:
         return 1.0 / (1.0 + np.exp(-z))
 
 
+class EncoderScorer:
+    """Fine-tuned transformer encoder + linear head; scores sentences from their text."""
+
+    reads_text = True
+
+    def __init__(self, encoder: str, weights: np.ndarray, bias: np.ndarray, *, revision: str | None = None,
+                 max_length: int = 96, batch_size: int = 128) -> None:
+        self.encoder, self.revision = encoder, revision
+        self.W = np.asarray(weights, dtype=np.float32)  # (topics, hidden)
+        self.b = np.asarray(bias, dtype=np.float32)
+        self.max_length, self.batch_size = max_length, batch_size
+        self._model = self._tok = None
+
+    def _load(self):
+        if self._model is None:
+            from transformers import AutoModel, AutoTokenizer
+
+            self._tok = AutoTokenizer.from_pretrained(self.encoder, revision=self.revision)
+            self._model = AutoModel.from_pretrained(self.encoder, revision=self.revision).eval()
+
+    def pooled(self, texts: Sequence[str]) -> np.ndarray:
+        """Mean-pooled last hidden states, (n, hidden). Short texts are batched together."""
+        import torch
+
+        self._load()
+        out = np.zeros((len(texts), self.W.shape[1]), dtype=np.float32)
+        order = np.argsort([len(t) for t in texts], kind="stable")
+        with torch.no_grad():
+            for k in range(0, len(order), self.batch_size):
+                ix = order[k:k + self.batch_size]
+                b = self._tok([texts[i] for i in ix], padding=True, truncation=True, max_length=self.max_length,
+                              return_tensors="pt")
+                h = self._model(**b).last_hidden_state
+                m = b["attention_mask"].unsqueeze(-1).to(h.dtype)
+                out[ix] = ((h * m).sum(1) / m.sum(1)).numpy()
+        return out
+
+    def scores_text(self, texts: Sequence[str]) -> np.ndarray:
+        if not len(texts):
+            return np.zeros((0, len(self.b)), dtype=np.float32)
+        z = self.pooled(texts) @ self.W.T + self.b
+        return 1.0 / (1.0 + np.exp(-z))
+
+    def scores(self, X: np.ndarray) -> np.ndarray:
+        raise TypeError("EncoderScorer scores text; use TopicTagger.passage_scores")
+
+
 @dataclass
 class TopicTagger:
     scorer: Scorer
@@ -102,6 +154,13 @@ class TopicTagger:
         passages with ``embedder``; single-sentence passages reuse their stored embedding."""
         if self.unit == "passage":
             return self.scores(embeddings)
+        if getattr(self.scorer, "reads_text", False):
+            owner = [i for i, t in enumerate(texts) for _ in split_sentences(t)]
+            S = self.scorer.scores_text([s for t in texts for s in split_sentences(t)])
+            out = np.zeros((len(texts), len(self.topic_keys)), dtype=np.float32)
+            if owner:
+                np.maximum.at(out, np.asarray(owner, dtype=int), S)
+            return out
         owner: list[int] = []
         rows: list[np.ndarray | None] = []
         to_embed: list[str] = []
@@ -135,8 +194,8 @@ class TopicTagger:
         ]
 
     def save(self, path: Path = MODEL_PATH, *, metrics: dict | None = None) -> None:
-        if not isinstance(self.scorer, LinearScorer):
-            raise TypeError("only a trained LinearScorer is saved; prototypes are rebuilt from the taxonomy")
+        if not isinstance(self.scorer, (LinearScorer, EncoderScorer)):
+            raise TypeError("only a trained scorer is saved; prototypes are rebuilt from the taxonomy")
         data = {
             "version": self.version,
             "taxonomy": TAXONOMY_VERSION,
@@ -147,6 +206,9 @@ class TopicTagger:
             "bias": [float(b) for b in self.scorer.b],
             "weights": [[round(float(w), 5) for w in row] for row in self.scorer.W],
         }
+        if isinstance(self.scorer, EncoderScorer):
+            data["encoder"] = {"repo": self.scorer.encoder, "revision": self.scorer.revision,
+                               "max_length": self.scorer.max_length, "pooling": "mean"}
         if self.gate is not None:
             data["gate"] = {
                 "threshold": self.gate_threshold,
@@ -162,8 +224,12 @@ def load_tagger(path: Path = MODEL_PATH) -> TopicTagger:
     if data["taxonomy"] != TAXONOMY_VERSION or tuple(data["topics"]) != tuple(t.key for t in TOPICS):
         raise ValueError(f"{path.name} was trained for {data['taxonomy']}; retrain with scripts/evaluate_topics.py")
     gate = data.get("gate")
+    enc = data.get("encoder")
+    scorer = (EncoderScorer(enc["repo"], np.array(data["weights"]), np.array(data["bias"]), revision=enc.get("revision"),
+                            max_length=enc.get("max_length", 96))
+              if enc else LinearScorer(np.array(data["weights"]), np.array(data["bias"])))
     return TopicTagger(
-        LinearScorer(np.array(data["weights"]), np.array(data["bias"])),
+        scorer,
         np.array([np.inf if t is None else t for t in data["thresholds"]], dtype=np.float32),
         data["version"],
         gate=LinearScorer(np.array([gate["weights"]]), np.array([gate["bias"]])) if gate else None,

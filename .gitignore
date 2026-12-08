@@ -20,3 +20,4 @@ datasets/processed/
 
 # database snapshot for deployment (uploaded separately)
 deploy/data/
+data/models/
