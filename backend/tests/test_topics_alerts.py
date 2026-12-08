@@ -16,7 +16,7 @@ from backend.database.models import Alert, TopicMention
 from backend.database.session import session_scope
 from backend.intelligence.aspects import TOPIC_KEYS, TOPICS
 from backend.intelligence.embeddings import HashingEmbedder
-from backend.intelligence.topic_tagger import LinearScorer, PrototypeScorer, TopicTagger, load_tagger
+from backend.intelligence.topic_tagger import EncoderScorer, LinearScorer, PrototypeScorer, TopicTagger, load_tagger
 from backend.services import review_store
 from backend.services.alerts import (
     AlertRules,
@@ -115,6 +115,34 @@ def test_sentence_tagger_roundtrip_keeps_gate_and_unit(tmp_path):
     texts = ["Not loud at all. Fine.", "It is too loud. Sad."]
     X = np.asarray(HashingEmbedder().embed(texts))
     assert loaded.tag_passages(texts, X, HashingEmbedder()) == t.tag_passages(texts, X, HashingEmbedder())
+
+
+class FakeEncoder(EncoderScorer):
+    """EncoderScorer with the transformer replaced by the hashing embedder (no download)."""
+
+    def pooled(self, texts):
+        self.seen = getattr(self, "seen", []) + list(texts)
+        return np.asarray(HashingEmbedder().embed(texts), dtype=np.float32)
+
+
+def encoder_tagger() -> TopicTagger:
+    t = loud_tagger()
+    return TopicTagger(FakeEncoder("org/encoder", t.scorer.W, t.scorer.b, revision="abc123"), t.thresholds,
+                       "test-encoder", unit="sentence")
+
+
+def test_encoder_tagger_reads_sentences_not_stored_embeddings(tmp_path):
+    t = encoder_tagger()
+    texts = ["Great sound. It is so loud.", "Quiet and great", ""]
+    tags = t.tag_passages(texts, None)
+    assert [[k for k, _ in x] for x in tags] == [["noise"], [], []]
+    assert t.scorer.seen == ["Great sound.", "It is so loud.", "Quiet and great"]
+    t.save(tmp_path / "m.json")
+    data = __import__("json").loads((tmp_path / "m.json").read_text())
+    assert data["encoder"] == {"repo": "org/encoder", "revision": "abc123", "max_length": 96, "pooling": "mean"}
+    loaded = load_tagger(tmp_path / "m.json")
+    assert isinstance(loaded.scorer, EncoderScorer) and loaded.scorer.revision == "abc123"
+    np.testing.assert_allclose(loaded.scorer.W, t.scorer.W, atol=1e-5)
 
 
 def test_split_sentences():

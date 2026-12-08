@@ -85,12 +85,13 @@ There are two **planted** defects:
 | Nimbus Buds Pro: charging complaints 4% → 22% from March 2025 | emerging issue | **Alert in the May 2025 run** (the first run whose 3-month window is mostly post-defect): 21.9% (25/114) vs 5.7% (27/474), ×3.8, q = 0.00008. Both counts equal the planted ground truth exactly. One alert for the whole episode: later runs report it as *continuing*. |
 | Nimbus Buds X2: 25% connectivity complaints in the first 120 days vs 5% for peers | launch issue | **Launch Pulse flags connectivity** as worse than normal: 27.3% (35/128) vs 5.7% (22/387) for peers at the same age, ×4.7, q = 9e-9. It also flags the 1–3★ share (44.5% vs 23.8%). |
 
-Twelve monthly alert runs (Oct 2024 – Sep 2025) produced five alerts, all caused by the two planted defects:
+Twelve monthly alert runs (Oct 2024 – Sep 2025) produced three alerts, all caused by the two planted defects:
 - the Nimbus Buds Pro charging alert above;
-- *stopped working* for Nimbus Buds Pro, because the planted charging complaints include "One earbud will not charge anymore";
-- category-level alerts for mock earbuds: connectivity (May 2025, driven by the X2 launch) and charging and stopped working (June 2025, driven by the Pro defect).
+- category-level alerts for mock earbuds: connectivity (May 2025, driven by the X2 launch: 10.0% (52/521) vs 5.7% (76/1,344), q = 0.045) and charging (June 2025, driven by the Pro defect: 9.1% (49/539) vs 4.8% (69/1,438), q = 0.019).
 
-**What changed.** The first topic tagger scored whole passages. It tagged praise ("Easy to pair with my phone") as a connectivity complaint, which inflated the peers' connectivity rate from the true 5% to 18%. That hid the launch defect: 28.9% vs 17.8%, q = 0.12, not significant. It also tagged 84% of the mock's praise-only reviews with some complaint. The sentence-level tagger with a complaint gate ([topics_and_alerts.md](topics_and_alerts.md)) tags none of them.
+The sentence-gate tagger also raised *stopped working* alerts for the Pro and for the category, because it read the planted "One earbud will not charge anymore" as an early failure. The fine-tuned encoder tags it as charging only, so those two alerts are gone.
+
+**What changed.** The first topic tagger scored whole passages. It tagged praise ("Easy to pair with my phone") as a connectivity complaint, which inflated the peers' connectivity rate from the true 5% to 18%. That hid the launch defect: 28.9% vs 17.8%, q = 0.12, not significant. It also tagged 84% of the mock's praise-only reviews with some complaint. The sentence-level taggers that replaced it, now a fine-tuned sentence encoder ([topics_and_alerts.md](topics_and_alerts.md)), tag none of them.
 
 The scenario is now a regression test (`backend/tests/test_topic_model_regression.py`):
 - every praise sentence must stay untagged;
