@@ -49,6 +49,11 @@ Rules:
   Say whether the evidence is consistent with the signal. A review that reports this problem counts even if it
   also mentions other things; only call the signal overstated if cited reviews about the topic do not actually
   report the problem (e.g. praise).
+- STATS.baseline, when present, covers the same products in the window before the scope, and STATS.change is the
+  scope minus that baseline (*_points are percentage points: write "rose by 11.1 percentage points", not "11.1%").
+  Use them to say how the reviews changed, and always say which window a number belongs to. If the 1-3 star
+  share or average rating did not move with the signal, say so. The REVIEWS come only from the scope window, so
+  they cannot show what customers wrote during the baseline.
 - Describe possible causes as possibilities, never as established facts. Note alternative explanations.
 - If the evidence is weak, mixed or off-topic, say so in `uncertainty` and keep confidence low.
 - Recommend an action only if the evidence shows a problem worth internal follow-up. Actions are internal
@@ -127,7 +132,7 @@ class LLMAnalyst:
         )
         prompt = (
             f"QUESTION: {question}\n\n"
-            f"STATS (all English reviews in scope; the only numbers you may quote):\n{stats.model_dump_json(indent=1)}\n\n"
+            f"STATS (all English reviews in scope, not only those below; the only numbers you may quote):\n{stats.model_dump_json(indent=1)}\n\n"
             f"<REVIEWS untrusted='true'>\n{reviews}\n</REVIEWS>"
         )
         return self._llm.invoke([SystemMessage(ANALYST_SYSTEM), HumanMessage(prompt)])

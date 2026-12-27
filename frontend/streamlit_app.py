@@ -367,6 +367,12 @@ def investigations_page() -> None:
     if stats:
         st.caption(f"Scope: {stats['reviews_in_scope']:,} English reviews, {stats['products_in_scope']} products, "
                    f"{stats['date_first']} → {stats['date_last']}, avg {stats['average_rating']}★, 1–3★ share {pct(stats['negative_share'])}")
+        base = stats.get("baseline")
+        if base and base["reviews_in_scope"]:
+            st.caption(f"Baseline: {base['reviews_in_scope']:,} English reviews, {base['products_in_scope']} products, "
+                       f"{base['date_first']} → {base['date_last']}, avg {base['average_rating']}★, 1–3★ share {pct(base['negative_share'])}")
+        elif base:
+            st.caption("Baseline: no English reviews in the window before the scope.")
     a = d.get("analysis") or {}
     if a:
         st.markdown("#### Summary")

@@ -31,6 +31,7 @@ from backend.services.alerts import (
     run_alerts,
     set_status,
 )
+from backend.services.scope import scope_stats
 from backend.services.topics import monthly_trend, tag_workspace, topic_summary
 from backend.tests.test_review_store import product, review
 
@@ -272,6 +273,15 @@ def test_alert_fires_for_rising_product_only_and_links_investigation(db_engine, 
     assert 0 < signal["baseline_share"] < signal["recent_share"] <= 1
     assert "noise" in question.lower() and "January 2022" in question and "March 2022" in question
     assert scope.product_ids == ["p1"] and scope.date_from == date(2022, 1, 1) and scope.date_to == date(2022, 4, 1)
+    assert scope.baseline_from == date(2021, 1, 1)
+
+    # The baseline statistics cover exactly the reviews the alert was tested on.
+    with session_scope(db_engine) as s:
+        stats = scope_stats(s, ws, scope, signal=signal)
+    assert (stats.reviews_in_scope, stats.baseline.reviews_in_scope) == (60, 240)
+    assert (stats.date_first[:7], stats.date_last[:7]) == ("2022-01", "2022-03")
+    assert (stats.baseline.date_first[:7], stats.baseline.date_last[:7]) == ("2021-01", "2021-12")
+    assert stats.change.topic_share_points == 37.5  # 24/60 vs 6/240
 
 
 def test_ongoing_issue_is_continuing_not_new(db_engine, noisy_workspace):
