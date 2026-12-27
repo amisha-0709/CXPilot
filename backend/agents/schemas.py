@@ -96,7 +96,7 @@ class WindowStats(BaseModel):
     date_first: str | None
     date_last: str | None
     rating_distribution: dict[str, int]
-    negative_share: float | None = Field(description="Share of reviews rated 1-3 stars")
+    negative_share: float | None = Field(description="Share of rated reviews with 1-3 stars")
     average_rating: float | None
 
 

@@ -519,3 +519,38 @@ def test_run_with_baseline_gives_it_to_the_analyst_but_cites_only_the_scope(db_e
         row = s.get(Investigation, (two_windows, out.investigation_id))
         assert row.result["stats"]["baseline"]["negative_share"] == 0.25
         assert row.scope["baseline_from"] == "2021-01-01"
+
+
+def test_unrated_reviews_do_not_break_or_dilute_the_statistics(db_engine):
+    ws = f"ws_{uuid.uuid4().hex[:8]}"  # ratings are optional in CSV imports
+    with session_scope(db_engine) as s:
+        review_store.load_batch(
+            s, workspace_id=ws, import_batch_id="b1", source="test", dataset_id=None, products=[product("p1", ws=ws)],
+            reviews=[review(f"r{i}", "p1", f"review number {i}", r, ws=ws) for i, r in enumerate([1.0, 5.0, None, None])],
+        )
+        stats = scope_stats(s, ws, InvestigationScope())
+    assert stats.reviews_in_scope == 4 and stats.rating_distribution == {"1_star": 1, "5_star": 1}
+    assert stats.negative_share == 0.5 and stats.average_rating == 3.0
+
+
+def test_malformed_llm_output_is_retryable_and_output_is_capped(monkeypatch):
+    from langchain_core.exceptions import OutputParserException
+
+    from backend.agents import llm
+    from backend.agents.graph import is_transient_llm_error
+
+    class Malformed:
+        def invoke(self, _messages):
+            return AnalysisResult.model_validate({"summary": "s", "uncertainty": "u", "findings": "[{]}"})
+
+    with pytest.raises(OutputParserException) as err:
+        llm._invoke(Malformed(), [])
+    assert is_transient_llm_error(err.value)
+
+    monkeypatch.setenv("LLM_PROVIDER", "openrouter")
+    llm.get_settings.cache_clear()
+    try:
+        assert llm._chat().max_tokens == llm.MAX_OUTPUT_TOKENS
+    finally:
+        monkeypatch.undo()
+        llm.get_settings.cache_clear()
