@@ -64,3 +64,9 @@ Product output is the imagery. No stock photos, no 3D devices, no icon cards.
 
 ## Motion
 120ms for hover, 300ms for state changes, 600ms for the hero chart, `cubic-bezier(.16,1,.3,1)`. The hero chart draws once and the alert marker lands last. Nothing else animates on scroll. Under `prefers-reduced-motion` everything appears in its final state.
+
+## Web app
+The app uses the same tokens in a working layout: a `--night` sidebar, a `--paper` workspace and white panels with 12px corners.
+- Sentences first, statistics second: say "17 of 79 reviews", and keep p and q values in an expander.
+- `--signal-ink` marks the current rise, a worse-than-normal result or a decision that is waiting. Everything else in a chart is `--mint-ink`, with a dark tick for "normal".
+- One primary button per panel. Codes such as `pending_approval` are never shown.

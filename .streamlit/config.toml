@@ -1,0 +1,37 @@
+# Look of the web app. Values come from DESIGN.md.
+[theme]
+base = "light"
+font = "'Host Grotesk':https://fonts.googleapis.com/css2?family=Host+Grotesk:wght@400;500;600&display=swap"
+primaryColor = "#0A7355"
+backgroundColor = "#F3F6F4"
+secondaryBackgroundColor = "#FFFFFF"
+textColor = "#0B1714"
+linkColor = "#0A7355"
+borderColor = "#D3DCD7"
+showWidgetBorder = true
+baseRadius = "6px"
+headingFontWeights = [500, 500, 500, 500, 500, 500]
+headingFontSizes = ["2.25rem", "1.375rem", "1.25rem", "1.125rem", "1rem", "1rem"]
+metricValueFontSize = "2rem"
+metricValueFontWeight = 500
+redColor = "#B8391A"
+redTextColor = "#B8391A"
+redBackgroundColor = "#FBE9E4"
+greenColor = "#0A7355"
+greenTextColor = "#0A7355"
+greenBackgroundColor = "#DFF2EA"
+yellowTextColor = "#6B4A00"
+grayTextColor = "#4B5C55"
+grayBackgroundColor = "#E6ECE9"
+dataframeBorderColor = "#D3DCD7"
+dataframeHeaderBackgroundColor = "#F3F6F4"
+dataframeHeaderTextColor = "#4B5C55"
+
+[theme.sidebar]
+primaryColor = "#3DF0B4"
+backgroundColor = "#07110E"
+secondaryBackgroundColor = "#0E1D18"
+textColor = "#EDF5F1"
+linkColor = "#3DF0B4"
+borderColor = "#567068"
+grayTextColor = "#9DB3AA"

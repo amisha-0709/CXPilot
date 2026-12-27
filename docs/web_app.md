@@ -25,13 +25,17 @@ streamlit run frontend/streamlit_app.py            # http://localhost:8501
 ## Pages
 | Page | What it shows | Actions |
 |---|---|---|
-| Overview | Counts of open alerts, approvals waiting, open and overdue actions, latest alerts | Open an item waiting for review |
-| Alerts | Alerts with recent vs baseline counts, ratio and q-value; monthly trend; evidence | Run alerts (as of a month); investigate with AI; dismiss |
-| Launch Pulse | Launch vs normal chart and table with verdicts and peer ranges; no-baseline and insufficient-data states; evidence | Build a report for a product, number of days, or replay date; investigate a worse-than-normal topic |
-| Topics & trends | Topic shares for any category, product or period; monthly trend with counts on hover | none (read-only) |
-| Investigations | Summary, findings with citations, uncertainty, what verification removed, evidence | Ask a question; **approve or reject** the proposed action with your name |
-| Actions | Tracker filtered by status or overdue; audit trail; evidence | Move through allowed statuses; set owner and due date (every change is logged) |
+| Overview | Counts; the biggest recent rise with its chart and reviews; the next five; decisions waiting | Open an alert or a decision |
+| Alerts | List beside the selected alert: now vs usual, quarterly chart, evidence; the statistics are under "How sure is this?" | Check for new alerts (as of a month); investigate with AI; dismiss |
+| Topics & trends | Complaint shares for any category, product or period; monthly trend with counts on hover | none (read-only) |
+| Launch Pulse | Pick a stored report: verdict, launch vs normal chart, all numbers with peer ranges; no-baseline and insufficient-data states; evidence | Build a report for a product, number of days, or replay date; investigate a worse-than-normal topic |
+| Investigations | Decisions first. Summary, findings with citations, what we can't tell, what verification removed (under Details), reviews used | Ask a question; **approve or reject** the proposed action with your name |
+| Actions | To do, resolved, rejected or overdue; history; evidence | Move through allowed statuses; set owner and due date (every change is logged) |
 | Import reviews | Column mapping, counts, rejected rows with reasons | Upload a review export; import from Judge.me (off on the public demo) |
+
+Overview ranks the open alerts from the last 12 months of data by complaints above the usual level: recent complaints minus what the baseline rate would give.
+
+**Look:** colours and type come from [DESIGN.md](../DESIGN.md), set in `.streamlit/config.toml` (run Streamlit from the repository root so it is found) with a few additions in `frontend/assets/app.css`. Each page has its own address, such as `/alerts`.
 
 ## Endpoints
 Everything below is scoped to a workspace and prefixed with `/workspaces/{ws}`, except `/health`, `/workspaces` and `/topics`.

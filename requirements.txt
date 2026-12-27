@@ -27,4 +27,4 @@ fastapi>=0.115
 uvicorn[standard]>=0.30
 python-multipart>=0.0.9  # CSV upload
 httpx>=0.27              # UI -> API client; FastAPI TestClient
-streamlit>=1.40
+streamlit>=1.69

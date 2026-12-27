@@ -142,6 +142,8 @@ backend/
   tests/                         120 tests (see §13)
 
 frontend/streamlit_app.py        7-page web app (calls the API only)
+frontend/assets/                 logo, icon and small CSS additions
+.streamlit/config.toml           web app theme (values from DESIGN.md)
 
 scripts/
   build_amazon_sample.py         build the demo sample (about 40 min, streams about 35 GB)
@@ -596,12 +598,12 @@ There are 7 pages. The app uses only the API.
 
 | Page | Shows | Actions |
 |---|---|---|
-| Overview | Counts of open alerts, approvals waiting, open and overdue actions; latest alerts | Open an item waiting for review |
-| Alerts | Alerts with recent vs baseline counts, ratio and q; monthly trend; evidence | Run alerts (as of a month); investigate; dismiss |
-| Launch Pulse | Launch vs normal chart and table, verdicts, peer ranges, states, evidence | Build a report (product, days, replay date); investigate a worse topic |
-| Topics & trends | Topic shares for any category, product or period; monthly trend | Read-only |
-| Investigations | Summary, cited findings, uncertainty, what verification removed, evidence | Ask a question; approve or reject with your name |
-| Actions | Tracker by status or overdue; audit trail; evidence | Change status, owner, due date |
+| Overview | Counts; the biggest recent rise with its chart and reviews; the next five; decisions waiting | Open an alert or a decision |
+| Alerts | List beside the selected alert: now vs usual, quarterly chart, evidence; the statistics are under "How sure is this?" | Check for new alerts (as of a month); investigate with AI; dismiss |
+| Topics & trends | Complaint shares for any category, product or period; monthly trend with counts on hover | none (read-only) |
+| Launch Pulse | Pick a stored report: verdict, launch vs normal chart, all numbers with peer ranges; no-baseline and insufficient-data states; evidence | Build a report for a product, number of days, or replay date; investigate a worse-than-normal topic |
+| Investigations | Decisions first. Summary, findings with citations, what we can't tell, what verification removed (under Details), reviews used | Ask a question; **approve or reject** the proposed action with your name |
+| Actions | To do, resolved, rejected or overdue; history; evidence | Move through allowed statuses; set owner and due date (every change is logged) |
 | Import reviews | Column mapping, counts, rejected rows with reasons | Upload a CSV; import from Judge.me (off on the public demo) |
 
 **UI variables:**
