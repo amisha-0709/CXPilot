@@ -4,6 +4,8 @@ AI-powered customer experience intelligence and product quality monitoring for c
 CXPilot turns English-language customer reviews into evidence-backed insights, emerging-issue alerts,
 Product Launch Pulse reports and trackable actions.
 
+**Website:** https://amisha-0709.github.io/CXPilot/ (the landing page in `site/`, published by GitHub Pages on each push to `main`).
+
 **Live demo:** https://cxpilot.streamlit.app/ (free, no login, Streamlit Community Cloud; the first visit after a restart takes a few minutes; see [deployment](docs/deployment.md)).
 
 ## Status
