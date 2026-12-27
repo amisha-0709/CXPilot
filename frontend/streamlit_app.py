@@ -71,7 +71,7 @@ with st.sidebar:
     ws = st.selectbox("Workspace", workspaces or [default_ws], index=(workspaces.index(default_ws) if default_ws in workspaces else 0))
     page = st.radio(
         "Go to",
-        ["Overview", "Alerts", "Launch Pulse", "Topics & trends", "Investigations", "Actions", "Import CSV"],
+        ["Overview", "Alerts", "Launch Pulse", "Topics & trends", "Investigations", "Actions", "Import reviews"],
         label_visibility="collapsed",
     )
     if not LLM_ON:
@@ -473,11 +473,10 @@ def actions_page() -> None:
         show_reviews(a["evidence"], 5)
 
 
-def import_page() -> None:
-    st.header("Import reviews (CSV)")
+def csv_import() -> None:
     st.caption("Required columns: review text, review date and a product id or name. Common column names are recognised "
                "(e.g. text/review/body, date/created_at, sku/asin, stars/rating). Existing reviews are never overwritten.")
-    target = st.text_input("Workspace", ws)
+    target = st.text_input("Workspace", ws, key="csv_ws")
     up = st.file_uploader("CSV file", type=["csv"])
     cat = st.text_input("Category for rows without one (optional)")
     if up and st.button("Import", type="primary"):
@@ -495,8 +494,55 @@ def import_page() -> None:
             st.dataframe(pd.DataFrame(out["rejected"]), hide_index=True)
 
 
+def judgeme_import() -> None:
+    if not LLM_ON:
+        st.info("Turned off on the public demo, so nobody pastes a store's private token or reviews into a shared site.")
+        return
+    st.caption("Imports all reviews from your store's Judge.me account, including unpublished ones. Customer names, emails, "
+               "phone numbers and IP addresses are not stored. Run it again to add new reviews. In Judge.me: "
+               "Settings > Integrations > View API token.")
+    with st.form("judgeme"):
+        target = st.text_input("Workspace", ws, help="Use one workspace per customer")
+        shop = st.text_input("Shop domain", placeholder="your-store.myshopify.com")
+        token = st.text_input("Private API token", type="password", help="Used for this import only, never saved")
+        c = st.columns(2)
+        category = c[0].text_input("Product category", placeholder="e.g. fans",
+                                   help="Applied to every product in this import. It cannot be changed by importing again.")
+        brand = c[1].text_input("Brand (optional)")
+        go = st.form_submit_button("Import from Judge.me", type="primary")
+    if not go:
+        return
+    if not (target.strip() and shop.strip() and token.strip()):
+        st.error("Enter the workspace, shop domain and private API token.")
+        return
+    with st.spinner("Reading reviews from Judge.me, then embedding and tagging…"):
+        try:
+            out = post(f"/workspaces/{target.strip()}/connectors/judgeme/sync", timeout=1800,
+                       json={"shop_domain": shop, "api_token": token, "category": category or None, "brand": brand or None})
+        except RuntimeError as exc:
+            st.error(str(exc))
+            return
+    st.success(f"{out['inserted']} new reviews, {out['skipped_existing']} already present, {out['rejected_count']} skipped, "
+               f"{out['products']} products, {out['topic_mentions']} topic mentions")
+    if out["not_published"]:
+        st.caption(f"{out['not_published']} of these reviews are not published on the store.")
+    if out["non_english"]:
+        st.caption(f"{out['non_english']} are not in English; alerts and investigations use English reviews only.")
+    if out["rejected"]:
+        st.dataframe(pd.DataFrame(out["rejected"]), hide_index=True)
+
+
+def import_page() -> None:
+    st.header("Import reviews")
+    csv_tab, judgeme_tab = st.tabs(["CSV file", "Judge.me"])
+    with csv_tab:
+        csv_import()
+    with judgeme_tab:
+        judgeme_import()
+
+
 try:
     {"Overview": overview, "Alerts": alerts_page, "Launch Pulse": launch_page, "Topics & trends": topics_page,
-     "Investigations": investigations_page, "Actions": actions_page, "Import CSV": import_page}[page]()
+     "Investigations": investigations_page, "Actions": actions_page, "Import reviews": import_page}[page]()
 except RuntimeError as exc:
     st.error(str(exc))

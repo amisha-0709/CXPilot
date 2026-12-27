@@ -17,7 +17,7 @@ from datetime import date, datetime, timezone
 from typing import Any, Literal
 
 from fastapi import APIRouter, BackgroundTasks, Depends, FastAPI, File, Form, Header, HTTPException, Query, Request, UploadFile
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, SecretStr
 from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
@@ -562,6 +562,41 @@ def mock_sync(ws: str, body: MockSyncRequest, svc: Services = Depends(services))
                          products=b.products, reviews=b.reviews, embedder=svc.get("embedder"), tagger=svc.get("tagger"),
                          summary={"planted": b.notes["planted"]})
     return {**res, "reviews_generated": len(b.reviews), "products": len(b.products), "planted": b.notes["planted"]}
+
+
+class JudgeMeSyncRequest(BaseModel):
+    shop_domain: str
+    api_token: SecretStr  # used for this request only: never stored or logged
+    category: str | None = None
+    brand: str | None = None
+    since: date | None = None
+    until: date | None = None
+
+
+@api.post("/connectors/judgeme/sync")
+def judgeme_sync(ws: str, body: JudgeMeSyncRequest, svc: Services = Depends(services)) -> dict:
+    """Import a store's own Judge.me reviews. Creates the workspace if needed; repeat it to pick up
+    new reviews (existing ones are never overwritten)."""
+    from backend.connectors.judgeme import JudgeMeConnector, JudgeMeError, JudgeMeInputError
+
+    batch_id = f"judgeme-{datetime.now(timezone.utc):%Y%m%dT%H%M%S}-{uuid.uuid4().hex[:6]}"
+    since, until = body.since or date(2000, 1, 1), body.until or datetime.now(timezone.utc).date()
+    if since > until:
+        raise HTTPException(422, "since must not be after until")
+    try:
+        connector = JudgeMeConnector(body.shop_domain, body.api_token.get_secret_value(),
+                                     category=body.category, brand=body.brand)
+        b = connector.fetch(ws, since=since, until=until, import_batch_id=batch_id)
+    except JudgeMeInputError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    except JudgeMeError as exc:
+        raise HTTPException(502, str(exc)) from exc
+    counts = {k: b.notes[k] for k in ("received", "outside_dates", "not_published", "non_english")}
+    counts["rejected_count"] = len(b.notes["rejected"])
+    res = ingest_records(svc.engine, ws, import_batch_id=batch_id, source=b.source, dataset_id=connector.shop_domain,
+                         products=b.products, reviews=b.reviews, embedder=svc.get("embedder"), tagger=svc.get("tagger"),
+                         summary={**counts, "since": since.isoformat(), "until": until.isoformat()})
+    return {**res, **counts, "products": len(b.products), "rejected": b.notes["rejected"][:100]}
 
 
 @api.post("/imports/csv")

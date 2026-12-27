@@ -105,4 +105,28 @@ python scripts/alerts.py --workspace mock scan --from 2024-10-01 --to 2025-09-01
 python scripts/launch_pulse.py --workspace mock report mock-p-nimbus-x2
 ```
 
-Live connectors, such as Trustpilot when a business account is available, implement the same `fetch()` interface and reuse `backend/services/ingest.py`.
+## Judge.me connector
+`backend/connectors/judgeme.py` imports a store's own reviews through the [official Judge.me API](https://judge.me/api/docs). It has been tested against a fake server that follows the API spec, but **not yet on a real store**.
+
+**What the store provides:** its shop domain and *private* API token (Judge.me: Settings > Integrations > View API token). The private token also allows changes in Judge.me, so treat it like a password. CXPilot only reads reviews, uses the token for that one request, and never stores or logs it.
+
+**Import** from the *Import reviews* page, or:
+```bash
+curl -X POST localhost:8000/workspaces/acme/connectors/judgeme/sync -H 'content-type: application/json' \
+  -d "{\"shop_domain\": \"your-store.myshopify.com\", \"api_token\": \"$JUDGEME_TOKEN\", \"category\": \"fans\"}"
+```
+Optional fields: `category`, `brand`, `since`, `until` (dates, both included). Use one workspace per customer. When the API is reachable from outside your machine, set `CXPILOT_API_KEY` and use HTTPS.
+
+| Topic | Behaviour |
+|---|---|
+| Repeat imports | Safe. Only new reviews are added; edits made in Judge.me after an import are not picked up |
+| Unpublished reviews | Imported and counted, because they are customer feedback too. Judge.me marks them `curated: spam` whether or not they are real spam |
+| Skipped, with a reason | Reviews of the store rather than a product, reviews without text, unreadable dates, ratings outside 1-5 |
+| Customer data | Names, emails, phone numbers, IP addresses and photos are not stored. The reviewer is kept as a hash. Review text is stored as written |
+| Category | The review API has none, so one import gives every product the same category. It cannot be changed by importing again |
+| Failures | Temporary errors are retried up to 4 times. If a page still fails, nothing is imported |
+| Limit | 50,000 reviews per store |
+
+The API has no date filter and does not document its order, so every import reads all pages, even with `since` set.
+
+Other live connectors implement the same `fetch()` interface and reuse `backend/services/ingest.py`.

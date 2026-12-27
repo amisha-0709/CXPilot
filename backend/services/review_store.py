@@ -62,7 +62,7 @@ def load_batch(
         rows_skipped_existing=0,
         summary=summary or {},
     )
-    session.merge(batch)
+    batch = session.merge(batch)  # merge returns the tracked copy; changes to the original are not saved
     session.flush()
 
     for p in products:

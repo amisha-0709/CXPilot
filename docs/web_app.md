@@ -31,7 +31,7 @@ streamlit run frontend/streamlit_app.py            # http://localhost:8501
 | Topics & trends | Topic shares for any category, product or period; monthly trend with counts on hover | none (read-only) |
 | Investigations | Summary, findings with citations, uncertainty, what verification removed, evidence | Ask a question; **approve or reject** the proposed action with your name |
 | Actions | Tracker filtered by status or overdue; audit trail; evidence | Move through allowed statuses; set owner and due date (every change is logged) |
-| Import CSV | Column mapping, counts, rejected rows with reasons | Upload a review export |
+| Import reviews | Column mapping, counts, rejected rows with reasons | Upload a review export; import from Judge.me (off on the public demo) |
 
 ## Endpoints
 Everything below is scoped to a workspace and prefixed with `/workspaces/{ws}`, except `/health`, `/workspaces` and `/topics`.
@@ -47,6 +47,7 @@ Everything below is scoped to a workspace and prefixed with `/workspaces/{ws}`, 
 | `POST /investigations` (202), `GET /investigations[/{id}]`, `POST /investigations/{id}/decision` | Start, poll and decide |
 | `GET /actions?status=&overdue=true`, `GET /actions/{id}`, `POST /actions/{id}` | Tracker; detail with history and allowed next statuses; change status, owner or due date |
 | `POST /imports/csv` (multipart: `file`, optional `default_category`) | Import reviews |
+| `POST /connectors/judgeme/sync` | Import a store's own Judge.me reviews ([details](automations.md#judgeme-connector)) |
 
 **Investigations run in the background.** `POST` returns an id at once. Poll `GET /investigations/{id}` until the status is `awaiting_approval`, `completed`, `insufficient_evidence` or `failed`.
 

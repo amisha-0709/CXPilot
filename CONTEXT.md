@@ -41,10 +41,11 @@ State as of 27 December 2026, `main` with PRs #13 and #14.
 | CSV import (column aliases, per-row rejection reasons, idempotent, embeds + tags) | Done, tested |
 | Automations: n8n overdue-action escalation and weekly alert digest (run end to end); Make Drive → import → Sheets blueprint (not imported into Make) | Done ([docs/automations.md](docs/automations.md)) |
 | Mock connector with planted defects (ground truth) | Done, tested |
-| Live connectors (Trustpilot etc.) | Not started |
+| Judge.me import: a store's own reviews through the official API | Done; tested against a fake server shaped like the official API spec, **not yet run on a real store** ([docs/automations.md](docs/automations.md#judgeme-connector)) |
+| Other live connectors (Trustpilot etc.) | Not started |
 | Free public deployment | Live on Streamlit Community Cloud |
 
-There are 113 tests (`pytest`), all passing.
+There are 120 tests (`pytest`), all passing.
 
 ---
 
@@ -134,10 +135,11 @@ backend/
   connectors/
     base.py                      Connector protocol (fetch → ConnectorBatch)
     mock.py                      synthetic earbuds with planted defects
+    judgeme.py                   a store's own reviews from the Judge.me API
   api/
     main.py                      FastAPI app and all routes (see §11)
     services.py                  background-task wiring
-  tests/                         113 tests (see §13)
+  tests/                         120 tests (see §13)
 
 frontend/streamlit_app.py        7-page web app (calls the API only)
 
@@ -292,7 +294,7 @@ The build writes `products.parquet`, `reviews.parquet` and `import_summary.json`
 ### 7.3 Connectors
 - `backend/connectors/base.py` defines `Connector.fetch(workspace_id, since, until, import_batch_id) -> ConnectorBatch`.
 - Every source goes through `backend/services/ingest.py`, the same load → embed → tag path as CSV.
-- Only the mock connector exists. Trustpilot is the most realistic first live connector, and it needs a paid business account.
+- Two connectors exist: the mock, and Judge.me (`backend/connectors/judgeme.py`), which reads a store's own reviews with its private API token. The token is used for one request and never stored. No customer names, emails, phone numbers or IP addresses are stored. Details: [docs/automations.md](docs/automations.md#judgeme-connector).
 
 ---
 
@@ -583,6 +585,7 @@ Each `-A1` id is that investigation's proposed action.
 | `GET /launch-pulse/candidates`, `POST /launch-pulse`, `GET /launch-pulse[/{id}]` | Launch Pulse |
 | `POST /launch-pulse/{id}/investigate` | Investigate one topic from a report (202) |
 | `POST /connectors/mock/sync` | Load the mock connector |
+| `POST /connectors/judgeme/sync` | Import a store's Judge.me reviews (`shop_domain`, `api_token`, optional `category`, `brand`, `since`, `until`) |
 | `POST /imports/csv` | Multipart `file`, optional `default_category` |
 
 ---
@@ -599,7 +602,7 @@ There are 7 pages. The app uses only the API.
 | Topics & trends | Topic shares for any category, product or period; monthly trend | Read-only |
 | Investigations | Summary, cited findings, uncertainty, what verification removed, evidence | Ask a question; approve or reject with your name |
 | Actions | Tracker by status or overdue; audit trail; evidence | Change status, owner, due date |
-| Import CSV | Column mapping, counts, rejected rows with reasons | Upload a file |
+| Import reviews | Column mapping, counts, rejected rows with reasons | Upload a CSV; import from Judge.me (off on the public demo) |
 
 **UI variables:**
 - `CXPILOT_API_URL` (default `http://localhost:8000`);
@@ -608,7 +611,7 @@ There are 7 pages. The app uses only the API.
 
 ---
 
-## 13. Tests (`backend/tests/`, 113 tests)
+## 13. Tests (`backend/tests/`, 120 tests)
 
 | File | Covers |
 |---|---|
@@ -622,6 +625,7 @@ There are 7 pages. The app uses only the API.
 | `test_topic_model_regression.py` | The **real published encoder** on the mock ground truth: praise untagged, every planted complaint tagged, praise next to a complaint adds nothing, revision pinned |
 | `test_launch_pulse.py` | Peers, states, verdicts |
 | `test_api.py` | Endpoints, auth, 409s, 503 when the LLM is disabled |
+| `test_judgeme.py` | Judge.me paging, retries, privacy, rejected and unpublished reviews, the sync endpoint |
 | `test_automations.py` | Overdue report, escalation levels, cooldown |
 
 The database tests use a throwaway `cxpilot_test` database.
@@ -798,7 +802,7 @@ HF_TOKEN=... python scripts/publish_cloud_snapshot.py
 - **Number checks.** The verifier checks that a number exists in the inputs, not that a sentence assigns it to the right window or direction. Evidence comes only from the scope window, not the baseline.
 
 **Product:**
-- **Connectors.** Only the mock exists. Trustpilot needs a business account. Amazon SP-API gives only aggregate topics and needs a brand partner.
+- **Connectors.** Judge.me has not been run on a real store. It gives every product in an import the same category, and edits made in Judge.me after an import are not picked up. Trustpilot needs a business account. Amazon SP-API gives only aggregate topics and needs a brand partner.
 - **Make.** The blueprint has not been imported or tested.
 - **Public demo.** No login, changes reset on restart, the API is not exposed (so automations run only against a local deployment), and AI is off unless a key is added.
 - **Out of MVP scope:** scraping, languages other than English, microservices, auto-replies to customers.
