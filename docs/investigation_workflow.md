@@ -13,7 +13,7 @@ start → plan → retrieve ─┬─(no relevant evidence)→ insufficient ─�
 |---|---|---|
 | start | SQL | Creates the `investigations` row (idempotent) |
 | plan | **LLM** (LangChain structured output) | Turns the question into 1–3 search phrases, a segment, products, dates and a rating focus. Unknown product ids and segments are discarded; explicit user filters override the planner. |
-| retrieve | Python + SQL | Computes **deterministic scope statistics** (review count, products, date range, rating distribution, share of 1–3★ reviews). Runs hybrid search + rerank per phrase and drops low-relevance hits. Picks evidence round-robin across the phrases, skipping repeated reviews and near-duplicate excerpts (≥60% word overlap), so one phrasing cannot fill every slot. Labels evidence E1…En, best first. |
+| retrieve | Python + SQL | Computes **deterministic scope statistics** (review count, products, date range, rating distribution, share of 1–3★ reviews). When the scope has a `baseline_from` date (alerts set it), computes the same statistics for the baseline window and the change between the two. Runs hybrid search + rerank per phrase and drops low-relevance hits. Picks evidence round-robin across the phrases, skipping repeated reviews and near-duplicate excerpts (≥60% word overlap), so one phrasing cannot fill every slot. Labels evidence E1…En, best first. |
 | insufficient | Python | If nothing relevant was found, says so; no LLM analysis runs. |
 | analyze | **LLM** | Writes a summary, findings citing evidence labels, uncertainty, and an optional internal action. |
 | verify | Python | Removes findings with missing or invented citations, and findings with numbers not found in the statistics or the cited text. A percentage must match a computed share or a percentage in the cited text. Removes the action if nothing verified supports it. In the summary and uncertainty text, removes any sentence with a number not found in the statistics, an evidence excerpt or the evidence count. |
@@ -30,6 +30,21 @@ start → plan → retrieve ─┬─(no relevant evidence)→ insufficient ─�
 - **Resumable:** approval can come from a different process later; the LLM is not called again on resume (tested).
 - **Workspace isolation:** the thread id includes the workspace; resuming or reading from another workspace is refused (tested).
 - **Failures:** LLM timeouts, connection errors, rate limits, provider 5xx and malformed output are retried 3 times; other errors fail immediately. A failed run is marked `failed` with the error.
+
+## Baseline window
+A scope may carry `baseline_from`. The baseline is then `[baseline_from, date_from)`: the same products, directly before the
+scope. STATS gains two blocks, which the analyst may quote and the verifier accepts:
+- `baseline`: review count, products, dates, rating distribution, 1–3★ share and average rating.
+- `change` (scope minus baseline): 1–3★ share and topic share in percentage points, and average rating in stars.
+  It is left out when either window has no reviews.
+
+Investigations started from an alert use the alert's own baseline window, so the answer can say whether ratings moved along
+with the topic. Launch Pulse investigations have no baseline window: they compare with peers at the same age, not with an
+earlier period.
+
+Limits:
+- Evidence still comes only from the scope window, so it cannot show what customers wrote during the baseline.
+- The verifier checks that a number exists in the inputs, not that the sentence assigns it to the right window or direction.
 
 ## Action lifecycle
 `pending_approval → approved | rejected`, then `approved → assigned → in_progress → resolved → reopened`.

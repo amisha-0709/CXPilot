@@ -10,7 +10,7 @@ from __future__ import annotations
 from datetime import date
 from typing import Any, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 RatingFocus = Literal["negative", "positive", "all"]
 Priority = Literal["low", "medium", "high", "critical"]
@@ -25,6 +25,14 @@ class InvestigationScope(BaseModel):
     date_from: date | None = None
     date_to: date | None = None
     rating_focus: RatingFocus = "all"
+    # Comparison window [baseline_from, date_from). Used for statistics only, never for evidence.
+    baseline_from: date | None = None
+
+    @model_validator(mode="after")
+    def _baseline_precedes_scope(self) -> InvestigationScope:
+        if self.baseline_from and (self.date_from is None or self.baseline_from >= self.date_from):
+            raise ValueError("baseline_from needs a later date_from: the baseline window is [baseline_from, date_from)")
+        return self
 
 
 class RetrievalPlan(BaseModel):
@@ -80,16 +88,35 @@ class EvidenceItem(BaseModel):
     relevance: float | None
 
 
-class ScopeStats(BaseModel):
-    """Deterministic numbers about the reviews in scope; the only numbers the LLM may quote."""
+class WindowStats(BaseModel):
+    """Deterministic numbers about the English reviews in one time window."""
 
     reviews_in_scope: int
     products_in_scope: int
     date_first: str | None
     date_last: str | None
     rating_distribution: dict[str, int]
-    negative_share: float | None = Field(description="Share of reviews rated 1-3 stars")
+    negative_share: float | None = Field(description="Share of rated reviews with 1-3 stars")
     average_rating: float | None
+
+
+class WindowChange(BaseModel):
+    """Differences between the scope and its baseline window (scope minus baseline)."""
+
+    negative_share_points: float | None = Field(description="Change in the 1-3 star share, in percentage points")
+    average_rating: float | None = Field(description="Change in the average rating, in stars")
+    topic_share_points: float | None = Field(
+        default=None, description="Change in the share of reviews mentioning the alert's topic, in percentage points"
+    )
+
+
+class ScopeStats(WindowStats):
+    """Deterministic numbers about the reviews in scope; the only numbers the LLM may quote."""
+
+    baseline: WindowStats | None = Field(
+        default=None, description="The same statistics for the same products in the window before the scope"
+    )
+    change: WindowChange | None = None
     signal: dict[str, Any] | None = Field(
         default=None,
         description="Statistics that triggered this investigation (alert or Launch Pulse test), passed through unchanged",
