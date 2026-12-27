@@ -55,6 +55,12 @@ def show(out) -> None:
             f"{st['date_first']} → {st['date_last']}, avg {st['average_rating']}★, "
             f"1-3★ share {st['negative_share']}"
         )
+        if base := st.get("baseline"):
+            print(
+                f"baseline: {base['reviews_in_scope']} English reviews, {base['products_in_scope']} products, "
+                f"{base['date_first']} → {base['date_last']}, avg {base['average_rating']}★, "
+                f"1-3★ share {base['negative_share']}"
+            )
     a = s.get("analysis") or {}
     if a:
         print("\nSUMMARY\n" + wrap(a["summary"]))

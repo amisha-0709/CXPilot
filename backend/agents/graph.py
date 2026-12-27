@@ -32,6 +32,7 @@ from backend.agents.schemas import (
     EvidenceItem,
     InvestigationScope,
     ScopeStats,
+    WindowStats,
 )
 from backend.database.models import Investigation
 from backend.database.session import session_scope
@@ -116,21 +117,29 @@ def _numbers_in(text: str, *, percent: bool | None = None) -> set[float]:
 def allowed_numbers(stats: ScopeStats, excerpts: list[str]) -> set[float]:
     """Plain numbers a finding may contain: deterministic stats, the 1-5 rating scale, cited text."""
     allowed: set[float] = {1.0, 2.0, 3.0, 4.0, 5.0}
-    allowed |= {float(stats.reviews_in_scope), float(stats.products_in_scope)}
-    allowed |= {float(v) for v in stats.rating_distribution.values()}
-    if stats.average_rating is not None:
-        allowed.add(round(stats.average_rating, 2))
-        allowed.add(round(stats.average_rating, 1))
-    if stats.negative_share is not None:
-        allowed.add(stats.negative_share)
-    for d in (stats.date_first, stats.date_last):
-        if d:
-            allowed |= _numbers_in(d.replace("-", " "))
+    for w in _windows(stats):
+        allowed |= {float(w.reviews_in_scope), float(w.products_in_scope)}
+        allowed |= {float(v) for v in w.rating_distribution.values()}
+        if w.average_rating is not None:
+            allowed.add(round(w.average_rating, 2))
+            allowed.add(round(w.average_rating, 1))
+        if w.negative_share is not None:
+            allowed.add(w.negative_share)
+        for d in (w.date_first, w.date_last):
+            if d:
+                allowed |= _numbers_in(d.replace("-", " "))
+    if stats.change:  # text says "fell by 0.4", so the sign is dropped
+        allowed |= {abs(v) for v in stats.change.model_dump().values() if v is not None}
     for text in excerpts:
         allowed |= _numbers_in(text, percent=False)
     for v in _signal_values(stats):
         allowed |= {v, round(v, 2), round(v, 1), float(round(v))}
     return allowed
+
+
+def _windows(stats: ScopeStats) -> list[WindowStats]:
+    """The scope itself and, when there is one, its baseline window."""
+    return [stats, stats.baseline] if stats.baseline else [stats]
 
 
 def _signal_values(stats: ScopeStats) -> list[float]:
@@ -158,9 +167,10 @@ def _signal_values(stats: ScopeStats) -> list[float]:
 def allowed_percentages(stats: ScopeStats, excerpts: list[str]) -> set[float]:
     """Percentages must come from a computed share or a percentage written in cited text."""
     allowed: set[float] = set()
-    if stats.negative_share is not None:
-        pct = stats.negative_share * 100
-        allowed |= {round(pct, 1), float(round(pct))}
+    for w in _windows(stats):
+        if w.negative_share is not None:
+            pct = w.negative_share * 100
+            allowed |= {round(pct, 1), float(round(pct))}
     for v in _signal_values(stats):
         if 0 <= v <= 1:  # shares in the signal may be quoted as percentages
             allowed |= {round(v * 100, 1), float(round(v * 100))}
@@ -346,7 +356,7 @@ def build_graph(deps: InvestigationDeps, checkpointer=None):
         filters = _search_filters(scope)
         per_query: list[list[review_store.ReviewHit]] = []
         with session_scope(deps.engine) as s:
-            stats = scope_stats(s, ws, scope)
+            stats = scope_stats(s, ws, scope, signal=state.get("signal"))
             for q in state["plan"]["search_queries"]:
                 hits = review_store.search_reviews(
                     s, ws, q, deps.embedder, k=deps.evidence_per_query, reranker=deps.reranker, **filters
@@ -368,7 +378,7 @@ def build_graph(deps: InvestigationDeps, checkpointer=None):
             ).model_dump()
             for i, h in enumerate(hits, start=1)
         ]
-        return {"stats": {**stats.model_dump(), "signal": state.get("signal")}, "evidence": evidence}
+        return {"stats": stats.model_dump(), "evidence": evidence}
 
     def route_after_retrieve(state: InvestigationState) -> Literal["analyze", "insufficient"]:
         return "analyze" if state["evidence"] else "insufficient"

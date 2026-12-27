@@ -328,6 +328,7 @@ def investigation_request(alert: Alert) -> tuple[str, InvestigationScope]:
         product_category=alert.scope_id if alert.scope_type == "category" else None,
         date_from=alert.recent_from,
         date_to=alert.as_of,
+        baseline_from=alert.baseline_from,
         rating_focus="all",
     )
     return question, scope

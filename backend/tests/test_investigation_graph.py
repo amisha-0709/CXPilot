@@ -7,6 +7,7 @@ components, a hashing embedder and a keyword reranker (no network, no cost).
 from __future__ import annotations
 
 import uuid
+from datetime import date, datetime, timezone
 
 import pytest
 from sqlalchemy import select
@@ -33,12 +34,15 @@ from backend.agents.schemas import (
     RecommendedAction,
     RetrievalPlan,
     ScopeStats,
+    WindowChange,
+    WindowStats,
 )
 from backend.database.models import Action, Investigation
 from backend.database.session import session_scope
 from backend.intelligence.embeddings import HashingEmbedder
 from backend.intelligence.reranking import KeywordOverlapReranker
 from backend.services import actions, review_store
+from backend.services.scope import scope_stats
 from backend.tests.test_review_store import product, review
 
 
@@ -412,3 +416,106 @@ def test_thousands_separators_are_one_number():
     result = AnalysisResult(summary="There are 24,260 reviews in scope.", findings=[], uncertainty="u")
     verified, report = verify_analysis(result, EV, big)
     assert verified.summary == "There are 24,260 reviews in scope." and report["removed_sentences"] == []
+
+
+# ------------------------------------------------------------ baseline window
+
+
+@pytest.fixture(scope="module")
+def two_windows(db_engine):
+    """p1: 1 of 4 reviews negative in 2021, 3 of 4 in Jan-Mar 2022. p2 must not leak in."""
+    ws = f"ws_{uuid.uuid4().hex[:8]}"
+    rows = [
+        ("b1", "p1", 2.0, (2021, 1, 1)), ("b2", "p1", 5.0, (2021, 5, 1)),
+        ("b3", "p1", 5.0, (2021, 9, 1)), ("b4", "p1", 4.0, (2021, 12, 31)),
+        ("r1", "p1", 1.0, (2022, 1, 1)), ("r2", "p1", 1.0, (2022, 2, 1)),
+        ("r3", "p1", 2.0, (2022, 3, 1)), ("r4", "p1", 5.0, (2022, 3, 31)),
+        ("old", "p1", 1.0, (2020, 12, 31)), ("new", "p1", 1.0, (2022, 4, 1)),
+        ("x1", "p2", 1.0, (2021, 5, 1)), ("x2", "p2", 1.0, (2022, 2, 1)),
+    ]
+    reviews = [
+        {**review(rid, pid, f"battery dies quickly in unit {rid}", rating, ws=ws),
+         "review_date": datetime(*d, tzinfo=timezone.utc)}
+        for rid, pid, rating, d in rows
+    ]
+    with session_scope(db_engine) as s:
+        review_store.load_batch(
+            s, workspace_id=ws, import_batch_id="b1", source="test", dataset_id=None,
+            products=[product("p1", ws=ws), product("p2", ws=ws)], reviews=reviews,
+        )
+        review_store.embed_missing(s, ws, HashingEmbedder())
+    return ws
+
+
+SCOPE_WITH_BASELINE = InvestigationScope(
+    product_ids=["p1"], date_from=date(2022, 1, 1), date_to=date(2022, 4, 1), baseline_from=date(2021, 1, 1)
+)
+
+
+def test_baseline_window_is_adjacent_and_never_overlaps_the_scope(db_engine, two_windows):
+    with session_scope(db_engine) as s:
+        stats = scope_stats(s, two_windows, SCOPE_WITH_BASELINE)
+    assert (stats.reviews_in_scope, stats.negative_share, stats.average_rating) == (4, 0.75, 2.25)
+    b = stats.baseline
+    assert (b.reviews_in_scope, b.products_in_scope, b.negative_share, b.average_rating) == (4, 1, 0.25, 4.0)
+    assert (b.date_first, b.date_last) == ("2021-01-01", "2021-12-31")
+    assert stats.change == WindowChange(negative_share_points=50.0, average_rating=-1.75, topic_share_points=None)
+
+
+def test_no_change_is_reported_without_a_baseline_or_when_it_is_empty(db_engine, two_windows):
+    with session_scope(db_engine) as s:
+        plain = scope_stats(s, two_windows, SCOPE_WITH_BASELINE.model_copy(update={"baseline_from": None}))
+        empty = scope_stats(s, two_windows, InvestigationScope(
+            product_ids=["p1"], date_from=date(2020, 6, 1), date_to=date(2021, 1, 1), baseline_from=date(2020, 1, 1)))
+    assert plain.baseline is None and plain.change is None
+    assert empty.reviews_in_scope == 1 and empty.baseline.reviews_in_scope == 0 and empty.change is None
+
+
+@pytest.mark.parametrize("dates", [{}, {"date_from": date(2021, 1, 1)}, {"date_from": date(2020, 1, 1)}])
+def test_baseline_must_start_before_the_scope(dates):
+    with pytest.raises(ValueError, match="baseline_from"):
+        InvestigationScope(baseline_from=date(2021, 1, 1), **dates)
+
+
+@pytest.mark.parametrize(
+    ("statement", "kept"),
+    [
+        ("The 1-3 star share was 20.7% in the 312 baseline reviews and 25% in the recent ones.", True),
+        ("The average rating fell by 0.42 from 4.12.", True),
+        ("The 1-3 star share rose by 4.3 percentage points; topic mentions rose by 11.1 points.", True),
+        ("The 1-3 star share rose by 4.3%.", False),  # points are not a percentage
+        ("The average rating fell by 0.9.", False),
+    ],
+)
+def test_baseline_and_change_numbers_may_be_quoted(statement, kept):
+    stats = STATS.model_copy(update={
+        "baseline": WindowStats(
+            reviews_in_scope=312, products_in_scope=1, date_first="2020-07-01", date_last="2020-12-30",
+            rating_distribution={"1_star": 60, "5_star": 252}, negative_share=0.207, average_rating=4.12),
+        "change": WindowChange(negative_share_points=4.3, average_rating=-0.42, topic_share_points=11.1),
+    })
+    result = AnalysisResult(
+        summary="s", findings=[Finding(statement=statement, evidence=["E1"], confidence="low")], uncertainty="u")
+    assert bool(verify_analysis(result, EV, stats)[0].findings) is kept
+    assert verify_analysis(result, EV, STATS)[0].findings == []  # unsupported without the baseline
+
+
+def test_run_with_baseline_gives_it_to_the_analyst_but_cites_only_the_scope(db_engine, checkpointer, two_windows):
+    said = "The share of 1-3 star reviews rose from 25% to 75%, up 50 percentage points."
+    analyst = FakeAnalyst(AnalysisResult(
+        summary=said, findings=[Finding(statement=said, evidence=["E1"], confidence="medium")], uncertainty="Cause unknown."))
+    out = start_investigation(
+        deps(db_engine, FakePlanner(BATTERY_PLAN), analyst), checkpointer, workspace_id=two_windows,
+        question="Why did battery complaints rise?", scope=SCOPE_WITH_BASELINE,
+        signal={"recent_share": 0.75, "baseline_share": 0.25},
+    )
+    assert out.status == "completed"
+    seen = analyst.calls[0]
+    assert seen["stats"].baseline.reviews_in_scope == 4 and seen["stats"].change.topic_share_points == 50.0
+    assert seen["stats"].signal == {"recent_share": 0.75, "baseline_share": 0.25}
+    assert seen["evidence"] and {e.review_id for e in seen["evidence"]} <= {"r1", "r2", "r3", "r4"}
+    assert out.state["analysis"]["summary"] == said and len(out.state["analysis"]["findings"]) == 1
+    with session_scope(db_engine) as s:
+        row = s.get(Investigation, (two_windows, out.investigation_id))
+        assert row.result["stats"]["baseline"]["negative_share"] == 0.25
+        assert row.scope["baseline_from"] == "2021-01-01"

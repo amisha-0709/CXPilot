@@ -138,7 +138,7 @@ python scripts/alerts.py dismiss ALR-...
 - the alert's product or category
 - the recent window
 
-The alert's counts, shares, ratio and q-value are passed to the analyst as `STATS.signal`. It may quote them, since the number verifier accepts them, and it says whether the retrieved reviews are consistent with them.
+The alert's counts, shares, ratio and q-value are passed to the analyst as `STATS.signal`. It may quote them, since the number verifier accepts them, and it says whether the retrieved reviews are consistent with them. The investigation also gets review counts and ratings for the alert's baseline window (see [investigation_workflow.md](investigation_workflow.md#baseline-window)).
 
 The run pauses for human approval as usual, and the alert records the investigation id.
 
