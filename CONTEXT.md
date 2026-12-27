@@ -2,7 +2,7 @@
 
 A single file that explains the whole project: what it is, how it is built, what every part does, the numbers measured, how to run and deploy it, and what is still open. Written for a new contributor, a reviewer, or an AI assistant picking up the work. Details live in `docs/`; this file links to them.
 
-State as of 27 December 2026, `main` at merge of PR #12.
+State as of 27 December 2026, `main` with PRs #13 and #14.
 
 ---
 
@@ -44,7 +44,7 @@ State as of 27 December 2026, `main` at merge of PR #12.
 | Live connectors (Trustpilot etc.) | Not started |
 | Free public deployment | Live on Streamlit Community Cloud |
 
-There are 100 tests (`pytest`), all passing.
+There are 113 tests (`pytest`), all passing.
 
 ---
 
@@ -137,7 +137,7 @@ backend/
   api/
     main.py                      FastAPI app and all routes (see §11)
     services.py                  background-task wiring
-  tests/                         100 tests (see §13)
+  tests/                         113 tests (see §13)
 
 frontend/streamlit_app.py        7-page web app (calls the API only)
 
@@ -502,7 +502,7 @@ start → plan → retrieve ─┬─(no relevant evidence)→ insufficient ─�
 |---|---|---|
 | start | SQL | Creates the `investigations` row (idempotent) |
 | plan | LLM, structured output | 1–3 search phrases, segment, products, dates, rating focus. Unknown ids are discarded; explicit user filters win. |
-| retrieve | Python + SQL | Computes deterministic scope statistics (count, products, dates, rating distribution, share of 1–3★). Runs hybrid search + rerank per phrase and drops low-relevance hits. Picks evidence round-robin, skipping near-duplicates (≥60% word overlap). Labels evidence E1…En. |
+| retrieve | Python + SQL | Computes deterministic scope statistics (count, products, dates, rating distribution, share of 1–3★), plus the same for the baseline window and the change between them when the scope has `baseline_from`. Runs hybrid search + rerank per phrase and drops low-relevance hits. Picks evidence round-robin, skipping near-duplicates (≥60% word overlap). Labels evidence E1…En. |
 | insufficient | Python | Says there is no evidence; no LLM analysis runs |
 | analyze | LLM | Writes a summary, findings citing evidence labels, uncertainty and an optional internal action |
 | verify | Python | Drops findings with missing or invented citations, and numbers not found in the STATS block or the cited text. Percentages must match computed shares. Drops the action if nothing verified supports it. Removes unsupported number sentences from the summary and uncertainty text. |
@@ -520,7 +520,7 @@ start → plan → retrieve ─┬─(no relevant evidence)→ insufficient ─�
 - **Workspace isolation:** the thread id includes the workspace.
 - **Retries:** timeouts, rate limits and provider 5xx errors are retried 3 times; other errors fail immediately and the run is marked `failed`.
 
-**Alert and Launch Pulse hand-off.** "Investigate" starts a run with a fixed scope and passes the signal numbers as `STATS.signal`. The analyst may quote them, and it says whether the evidence supports them.
+**Alert and Launch Pulse hand-off.** "Investigate" starts a run with a fixed scope and passes the signal numbers as `STATS.signal`. The analyst may quote them, and it says whether the evidence supports them. Alerts also set the scope's `baseline_from`, so STATS includes review counts and ratings for the alert's baseline window (`STATS.baseline`) and the differences (`STATS.change`).
 
 **Investigation statuses:** `running`, `awaiting_approval`, `completed`, `insufficient_evidence`, `failed`.
 
@@ -608,7 +608,7 @@ There are 7 pages. The app uses only the API.
 
 ---
 
-## 13. Tests (`backend/tests/`, 100 tests)
+## 13. Tests (`backend/tests/`, 113 tests)
 
 | File | Covers |
 |---|---|
@@ -616,7 +616,7 @@ There are 7 pages. The app uses only the API.
 | `test_text_and_language.py` | Cleaning; Lingua `und` rules |
 | `test_chunking.py` | Passage splitting and offsets |
 | `test_review_store.py` | Loads, idempotency, workspace isolation, hybrid search |
-| `test_investigation_graph.py` (18) | Graph paths, verifier (citations and numbers), interrupt/resume, isolation, retries |
+| `test_investigation_graph.py` | Graph paths, verifier (citations and numbers), baseline window, unrated reviews, interrupt/resume, isolation, retries |
 | `test_actions.py` | Action state machine and audit |
 | `test_topics_alerts.py` (17) | Tagger mechanics (including `EncoderScorer` with a fake encoder), trends, Fisher, BH, rules, episodes |
 | `test_topic_model_regression.py` | The **real published encoder** on the mock ground truth: praise untagged, every planted complaint tagged, praise next to a complaint adds nothing, revision pinned |
@@ -771,6 +771,8 @@ HF_TOKEN=... python scripts/publish_cloud_snapshot.py
 | #10 | agent/deployment | Free Streamlit Cloud deployment, `pgserver` snapshot, `LLM_ENABLED`, Dockerfile |
 | #11 | agent/live-link | Live demo link |
 | #12 | agent/topic-encoder | Fine-tuned bge-small topic encoder (F1 0.67); retag, alert and Launch Pulse replay; docs |
+| #13 | claude/gracious-pasteur-nl4kk6 | This file |
+| #14 | claude/investigation-baseline | Baseline window in alert investigations; fixes for unrated reviews and OpenRouter failures |
 
 **Working conventions:**
 - One branch and one PR per feature.
@@ -793,7 +795,7 @@ HF_TOKEN=... python scripts/publish_cloud_snapshot.py
 
 **Statistics and investigations:**
 - **Alert FDR.** It is controlled within each monthly run, not across a scan.
-- **Investigation gap.** Investigations receive the signal numbers, but the verified STATS block does not yet include the baseline window, so the analysis cannot fully speak to the increase.
+- **Number checks.** The verifier checks that a number exists in the inputs, not that a sentence assigns it to the right window or direction. Evidence comes only from the scope window, not the baseline.
 
 **Product:**
 - **Connectors.** Only the mock exists. Trustpilot needs a business account. Amazon SP-API gives only aggregate topics and needs a brand partner.
