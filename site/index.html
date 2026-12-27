@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CXPilot: find the product problem to fix first</title>
+<meta name="claude:search" content="Landing page for CXPilot, a tool that reads an online brand's customer reviews and points out rising product complaints. Visitors see a sample alert chart, the reviews behind it, how it works, answers to common questions and how to ask for a free report. Dark green-black and pale sections alternate, with orange marking problems.">
+<meta name="description" content="CXPilot reads your customer reviews, spots complaints that are rising, and shows you the reviews behind them. For online brands selling electronics and home products.">
+<meta property="og:title" content="Know which product problem to fix first">
+<meta property="og:description" content="CXPilot reads your customer reviews, spots complaints that are rising, and shows you the reviews behind them.">
+<meta property="og:type" content="website">
+<meta name="theme-color" content="#07110E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2307110E'/%3E%3Cpath d='M7 25v-6M13 25v-8M19 25v-7' stroke='%233DF0B4' stroke-width='4'/%3E%3Cpath d='M25 25V7' stroke='%23FF7A59' stroke-width='4'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Host+Grotesk:wght@400;500&display=swap">
+<style>
+/* Tokens: see DESIGN.md */
+:root{--night:#07110E;--panel:#0E1D18;--line:#1E332C;--edge:#567068;--glow:#0E8F6A;--text:#EDF5F1;--muted:#9DB3AA;
+--mint:#3DF0B4;--on-mint:#04120D;--signal:#FF7A59;--paper:#F3F6F4;--ink:#0B1714;--ink-muted:#4B5C55;--ink-edge:#7A8C85;
+--mint-ink:#0A7355;--signal-ink:#B8391A;--ease:cubic-bezier(.16,1,.3,1);--pad:clamp(72px,9vw,112px);color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-behavior:smooth;scroll-padding-top:80px;-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--night);color:var(--text);font:400 16px/1.6 "Host Grotesk",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3,p,ul,ol,dl,dd,figure,blockquote{margin:0;padding:0}ul,ol{list-style:none}
+h1{font-size:clamp(40px,6vw,76px);line-height:1.02;font-weight:400;letter-spacing:-.03em;text-wrap:balance}
+h2{font-size:clamp(30px,4vw,48px);line-height:1.08;font-weight:400;letter-spacing:-.02em;text-wrap:balance}
+h3{font-size:22px;line-height:1.3;font-weight:500}
+.lead{font-size:18px;line-height:1.55;color:var(--muted);max-width:56ch}
+.small{font-size:14px;line-height:1.45;color:var(--muted)}
+.num{font-variant-numeric:tabular-nums}
+.wrap{max-width:1248px;margin:auto;padding-inline:24px}
+section{padding-block:var(--pad)}
+.paper{background:var(--paper);color:var(--ink);--muted:var(--ink-muted);--line:#D3DCD7;--mint:var(--mint-ink);--signal:var(--signal-ink);--edge:var(--ink-edge);color-scheme:light}
+a{color:var(--mint);text-underline-offset:4px}
+:focus-visible{outline:2px solid var(--mint);outline-offset:3px;border-radius:6px}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:48px;padding:0 20px;border-radius:6px;border:1px solid var(--edge);background:none;color:inherit;font-family:inherit;font-size:16px;font-weight:500;line-height:1.2;text-decoration:none;cursor:pointer;transition:background-color .12s,border-color .12s,transform .12s}
+.btn:hover{border-color:currentColor}.btn:active{transform:translateY(1px)}
+.btn.main{background:#3DF0B4;border-color:#3DF0B4;color:var(--on-mint)}.btn.main:hover{background:#7BF6CD;border-color:#7BF6CD}
+.skip{position:absolute;left:16px;top:-80px;z-index:9;background:var(--text);color:var(--night);padding:12px 16px;border-radius:6px}.skip:focus{top:12px}
+
+header{position:sticky;top:0;z-index:5;background:var(--night);border-bottom:1px solid var(--line)}
+header .wrap{display:flex;align-items:center;gap:32px;height:72px}
+.logo{display:flex;align-items:center;gap:10px;min-height:44px;margin-right:auto;color:var(--text);font-size:20px;font-weight:500;letter-spacing:-.02em;text-decoration:none}
+.logo svg{width:22px;height:22px}
+header li a{display:block;padding:10px 0;color:var(--muted);text-decoration:none}header li a:hover{color:var(--text)}
+header ul{display:flex;gap:28px}header .btn{min-height:44px}
+
+.hero{position:relative;isolation:isolate;padding-block:clamp(48px,7vw,96px) var(--pad);overflow:clip}
+.hero::before,.hero::after{content:"";position:absolute;inset:0;z-index:-1}
+.hero::before{background:radial-gradient(46% 62% at 76% 52%,var(--glow),transparent 72%);opacity:.62}
+.hero::after{background:linear-gradient(var(--edge) 1px,transparent 1px) 0 0/100% 96px,linear-gradient(90deg,var(--edge) 1px,transparent 1px) 50% 0/96px 100%;opacity:.2;mask:linear-gradient(90deg,transparent 30%,#000 80%)}
+.hero .wrap{display:grid;grid-template-columns:5fr 7fr;gap:clamp(32px,5vw,72px);align-items:center}
+.hero .lead{margin:24px 0 32px;color:#BCCDC6}
+.acts{display:flex;flex-wrap:wrap;gap:12px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:clamp(18px,2.4vw,28px)}
+
+.finding{display:flex;justify-content:space-between;gap:16px;align-items:start}
+.flag{flex:none;color:var(--signal);font-size:14px;font-weight:500;display:flex;align-items:center;gap:8px}
+.flag::before{content:"";width:0;height:0;border:6px solid transparent;border-top:0;border-bottom:10px solid var(--signal)}
+.chart{position:relative;display:grid;grid-template-columns:12fr 3fr;gap:clamp(3px,.6vw,6px);height:clamp(210px,24vw,300px);margin-top:28px}
+.win{position:relative;display:flex;align-items:end;gap:clamp(3px,.6vw,6px);border-bottom:1px solid var(--edge)}
+.win i{flex:1;height:var(--h);background:#2C8F72;border-radius:2px 2px 0 0;transform-origin:bottom;animation:rise .6s var(--ease) backwards;animation-delay:calc(var(--n)*28ms)}
+.win.now i{background:var(--signal)}
+.win b{position:absolute;inset-inline:0;bottom:var(--h);border-top:2px dashed var(--text);font-weight:500;line-height:1;animation:in .4s .75s backwards}
+.axis{display:flex;justify-content:space-between;gap:16px;margin-top:12px}.axis p:last-child{text-align:right}
+.axis b{display:block;font-size:clamp(28px,3vw,40px);line-height:1.15;font-weight:400;letter-spacing:-.02em;color:var(--text)}.axis p:last-child b{color:var(--signal)}
+@keyframes rise{from{transform:scaleY(0)}}@keyframes in{from{opacity:0}}
+.sample{margin-top:20px;padding-top:14px;border-top:1px solid var(--line)}
+
+.proof{display:grid;grid-template-columns:7fr 5fr;gap:clamp(40px,6vw,88px);align-items:start}
+.proof h2+.lead,.launch h2+.lead{margin-top:20px}
+.reviews{margin-top:36px;border-top:1px solid var(--line)}
+.reviews li{display:grid;grid-template-columns:96px 1fr;gap:16px;padding:20px 0;border-bottom:1px solid var(--line)}
+.reviews blockquote{font-size:18px;line-height:1.5}
+mark{background:none;color:var(--signal);text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:4px;font-weight:500}
+.fix{background:#fff;border:1px solid var(--line);border-radius:12px;padding:clamp(20px,2.4vw,28px)}
+.fix h3{margin:6px 0 12px}.fix dl{display:grid;grid-template-columns:auto 1fr;gap:6px 20px;margin:20px 0;padding-block:16px;border-block:1px solid var(--line)}.fix dt{color:var(--muted)}
+.fix .btn.main{background:var(--mint-ink);border-color:var(--mint-ink);color:#fff}.fix .btn.main:hover{background:#085C44}
+.fix output{display:block;min-height:24px;margin-top:16px}
+
+.how h2{max-width:16ch}
+.steps{margin-top:48px;border-top:1px solid var(--line);counter-reset:s}
+.steps li{display:grid;grid-template-columns:4fr 5fr 3fr;gap:24px clamp(24px,4vw,56px);padding:32px 0;border-bottom:1px solid var(--line);align-items:start}
+.steps h3{font-size:clamp(22px,2.4vw,28px);font-weight:400;letter-spacing:-.01em}
+.steps li>p{color:var(--muted)}.steps .small{color:var(--text)}
+
+.launch .top{display:grid;grid-template-columns:1fr 1fr;gap:24px 72px;align-items:end}.launch .top .lead{margin:0}
+.bars{margin-top:56px;display:grid;gap:44px}
+.bars h3{margin-bottom:14px}
+.row{display:grid;grid-template-columns:150px 1fr;gap:16px;align-items:center;margin-top:8px}
+.row div{display:flex;align-items:center;gap:14px}
+.row i{height:36px;width:calc(var(--w)*1.7%);background:var(--mint);border-radius:0 2px 2px 0}.row.bad i{background:var(--signal)}
+.row b{font-size:22px;font-weight:500;white-space:nowrap}.row.bad b{color:var(--signal)}
+
+.report .wrap{display:grid;grid-template-columns:5fr 7fr;gap:clamp(32px,6vw,88px)}
+.report .lead{margin:20px 0 28px}
+.gets{border-top:1px solid var(--line)}.gets li{padding:24px 0;border-bottom:1px solid var(--line)}.gets p{color:var(--muted);margin-top:6px;max-width:60ch}
+
+.faq .wrap{display:grid;grid-template-columns:4fr 8fr;gap:clamp(24px,5vw,72px)}
+details{border-bottom:1px solid var(--line)}details:first-child{border-top:1px solid var(--line)}
+summary{display:flex;justify-content:space-between;gap:24px;padding:20px 0;font-size:20px;line-height:1.35;font-weight:500;cursor:pointer;list-style:none}
+summary::-webkit-details-marker{display:none}
+summary::after{content:"+";font-size:26px;line-height:1;font-weight:400;color:var(--muted)}details[open] summary::after{content:"–"}
+details p{padding:0 48px 22px 0;color:var(--muted);max-width:68ch}
+
+.contact{position:relative;isolation:isolate;overflow:clip}
+.contact::before{content:"";position:absolute;inset:0;z-index:-1;background:radial-gradient(50% 90% at 12% 110%,var(--glow),transparent 70%);opacity:.55}
+.contact .wrap{display:grid;grid-template-columns:7fr 5fr;gap:clamp(32px,6vw,88px);align-items:end}
+.contact .lead{margin-top:20px;color:#BCCDC6}
+.todo{border:2px dashed var(--signal);border-radius:12px;padding:24px;background:var(--night)}.todo p+p{margin-top:8px}
+footer{border-top:1px solid var(--line);padding:32px 0 48px}footer .wrap{display:flex;flex-wrap:wrap;gap:8px 32px;align-items:center}footer a{color:var(--muted);padding:10px 0}footer .small{flex-basis:100%;max-width:80ch}
+
+@media(max-width:900px){
+.hero .wrap,.proof,.report .wrap,.faq .wrap,.contact .wrap,.launch .top{grid-template-columns:minmax(0,1fr)}
+.hero::before{background:radial-gradient(90% 45% at 60% 72%,var(--glow),transparent 74%)}
+.steps li{grid-template-columns:minmax(0,1fr);gap:10px}header nav{display:none}}
+@media(max-width:560px){.wrap{padding-inline:16px}.reviews li{grid-template-columns:minmax(0,1fr);gap:4px}.row{grid-template-columns:minmax(0,1fr);gap:4px;margin-top:12px}.row i{height:28px;width:calc(var(--w)*1.5%)}
+.finding{flex-direction:column-reverse;gap:8px}.acts .btn{flex:1 1 100%}header .btn{padding-inline:14px}details p{padding-right:0}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header><div class="wrap">
+  <a class="logo" href="#main"><svg viewBox="0 0 22 22" aria-hidden="true"><path d="M3 20v-6M8.5 20v-8M14 20v-7" stroke="#3DF0B4" stroke-width="3.4"/><path d="M19.5 20V2" stroke="#FF7A59" stroke-width="3.4"/></svg>CXPilot</a>
+  <nav aria-label="Main"><ul><li><a href="#example">Example</a></li><li><a href="#how">How it works</a></li><li><a href="#questions">Questions</a></li></ul></nav>
+  <a class="btn main" href="#contact">Get a free report</a>
+</div></header>
+
+<main id="main" tabindex="-1">
+<section class="hero"><div class="wrap">
+  <div>
+    <h1>Know which product problem to fix first</h1>
+    <p class="lead">CXPilot reads your customer reviews, spots complaints that are rising, and shows you the reviews behind them. For online brands selling electronics and home products.</p>
+    <div class="acts"><a class="btn main" href="#contact">Get a free report</a><a class="btn" href="#example">See an example</a></div>
+  </div>
+  <figure class="panel">
+    <div class="finding"><h2 style="font-size:22px;line-height:1.3;letter-spacing:0;font-weight:500">Charging complaints on one earbud model nearly quadrupled</h2><p class="flag">Alert</p></div>
+    <div class="chart num" id="chart" role="img" aria-label="Share of reviews that mention a charging problem, by month. It averaged 5.7% from February 2024 to January 2025, then 21.9% from February to April 2025."></div>
+    <div class="axis small num"><p><b>5.7%</b>Usual, Feb 2024 to Jan 2025</p><p><b>21.9%</b>Now, Feb to Apr 2025</p></div>
+    <figcaption class="small sample">Share of reviews mentioning a charging problem, by month. Dashed lines show the average. Sample data: an invented product, checked by the real CXPilot.</figcaption>
+  </figure>
+</div></section>
+
+<section class="paper" id="example"><div class="wrap proof">
+  <div>
+    <h2>Every alert comes with the reviews that caused it</h2>
+    <p class="lead">Charging came up in 25 of the 114 latest reviews, against 27 of 474 in the year before. CXPilot marks the complaint and leaves the praise alone, so you can check it yourself.</p>
+    <ul class="reviews">
+      <li><p class="small">2 stars<br>8 Mar 2025</p><blockquote>Sound quality is great for the price. <mark>Charging is unreliable, sometimes the case just does not charge at all.</mark></blockquote></li>
+      <li><p class="small">2 stars<br>18 Mar 2025</p><blockquote><mark>It takes forever to charge and the case light keeps blinking.</mark> Easy to pair with my phone. Noise isolation is better than I expected.</blockquote></li>
+      <li><p class="small">2 stars<br>23 Mar 2025</p><blockquote><mark>One earbud will not charge anymore, the contacts seem faulty.</mark></blockquote></li>
+    </ul>
+    <p class="small" style="margin-top:16px">Sample reviews, written to test CXPilot. They are not from real customers.</p>
+  </div>
+  <div class="fix">
+    <p class="small">Suggested fix, waiting for your decision</p>
+    <h3>Investigate charging hardware faults</h3>
+    <p>Look at single earbuds that won't charge, cases that stop charging after a few weeks, and slow charging with a blinking light. Check whether they share a component batch or production period.</p>
+    <dl><dt>Team</dt><dd>Product engineering</dd><dt>Priority</dt><dd>High</dd><dt>Status</dt><dd id="state">Waiting for approval</dd></dl>
+    <div class="acts" id="decide"><button class="btn main" type="button" data-s="Approved" data-m="Approved. In CXPilot you would now give it an owner and a due date.">Approve</button><button class="btn" type="button" data-s="Rejected" data-m="Rejected. CXPilot keeps a record of who decided and when.">Reject</button></div>
+    <output class="small" id="said">Try it. The AI suggests, a person decides.</output>
+  </div>
+</div></section>
+
+<section class="how" id="how"><div class="wrap">
+  <h2>From a pile of reviews to one decision</h2>
+  <ol class="steps">
+    <li><h3>Share your reviews</h3><p>Send an export from your review tool, or connect Judge.me if your store uses it. CXPilot sorts complaints into 20 topics such as battery, charging, noise and arriving damaged.</p><p class="small">You need review text, date and product. Customer names aren't required.</p></li>
+    <li><h3>See what is rising</h3><p>Each month's complaints are compared with the product's own past. You only get an alert when the rise is unlikely to be chance, with the counts shown.</p><p class="small">Too few reviews? CXPilot says so instead of guessing.</p></li>
+    <li><h3>Approve a fix and track it</h3><p>The AI reads the reviews behind the alert and suggests a next step, quoting its evidence. You approve it, give it an owner and a due date, and follow it until it's done.</p><p class="small">Nothing starts without a person's approval.</p></li>
+  </ol>
+</div></section>
+
+<section class="paper launch" id="launch"><div class="wrap">
+  <div class="top"><h2>Is this launch going worse than normal?</h2><p class="lead">New products always get some complaints. CXPilot compares your first 90 days with similar products at the same age, so you know what's normal and what needs fixing.</p></div>
+  <div class="bars num">
+    <div><h3>Reviews with a connection problem</h3>
+      <div class="row bad" style="--w:27.3"><p>This launch</p><div><i></i><b>27.3%</b></div></div>
+      <div class="row" style="--w:5.7"><p>Similar products</p><div><i></i><b>5.7%</b></div></div></div>
+    <div><h3>Reviews with 3 stars or fewer</h3>
+      <div class="row bad" style="--w:44.5"><p>This launch</p><div><i></i><b>44.5%</b></div></div>
+      <div class="row" style="--w:23.8"><p>Similar products</p><div><i></i><b>23.8%</b></div></div></div>
+  </div>
+  <p class="small" style="margin-top:32px">Sample data: 128 reviews of an invented launch, compared with 387 reviews of similar invented products.</p>
+</div></section>
+
+<section class="report" id="report"><div class="wrap">
+  <div><h2>What's in the free report</h2><p class="lead">One report on your own reviews, so you can judge CXPilot on products you already know.</p><a class="btn" href="#contact">How to get it</a></div>
+  <ul class="gets">
+    <li><h3>Your biggest complaints</h3><p>The topics customers raise most for each product, with counts and example reviews.</p></li>
+    <li><h3>What is rising</h3><p>Any complaint growing faster than that product's usual level. If nothing is, the report says that.</p></li>
+    <li><h3>One suggested fix</h3><p>The problem most worth looking at first, with the reviews that support it.</p></li>
+  </ul>
+</div></section>
+
+<section class="paper faq" id="questions"><div class="wrap">
+  <h2>Questions brands ask</h2>
+  <div>
+    <details open><summary>How many reviews do I need?</summary><p>For a rising-complaint alert, a product needs about 60 English reviews from the last three months and 120 from the year before. With fewer, you can still see your main complaints and compare them across your range.</p></details>
+    <details><summary>Is my customers' data safe?</summary><p>CXPilot doesn't store customer names, emails or phone numbers from Judge.me, and stores the reviewer in a file only as a code. Reviews are kept as written, so anything a customer typed in the review stays in it. Each brand's data is kept separate. When you run an AI investigation, the reviews it uses are sent to an AI provider.</p></details>
+    <details><summary>Does it work with Amazon reviews?</summary><p>It doesn't connect to Amazon or copy reviews from it, because Amazon's rules don't allow that. It works with reviews from your own store and with files you have the right to use.</p></details>
+    <details><summary>Which languages does it read?</summary><p>English only for now. Reviews in Hindi and other languages can be imported, but they aren't analysed yet.</p></details>
+    <details><summary>Does it work for products other than electronics?</summary><p>It's strongest on electronics and home appliances, which is what it learned from. For other home products, we check the results with you by hand before you rely on them.</p></details>
+    <details><summary>How far along is CXPilot?</summary><p>It's early. It works on our test data, and we're looking for the first brands to try it with on real reviews.</p></details>
+  </div>
+</div></section>
+
+<section class="contact" id="contact"><div class="wrap">
+  <div><h2>Get a free report on your reviews</h2><p class="lead">Tell us what you sell and roughly how many reviews you get each month. We'll tell you if CXPilot is a good fit before you share any data.</p></div>
+  <!-- CONTACT: replace this whole block with the real link, for example
+       <a class="btn main" href="https://wa.me/...">Message us on WhatsApp</a> -->
+  <div class="todo" id="contact-placeholder"><p><strong>Placeholder: contact link goes here</strong></p><p class="small">Add a business email, WhatsApp number or form link before this page goes public.</p></div>
+</div></section>
+</main>
+
+<footer><div class="wrap">
+  <a href="#example">Example</a><a href="#how">How it works</a><a href="#questions">Questions</a><a href="https://cxpilot.streamlit.app/">Research demo</a><a href="https://github.com/amisha-0709/CXPilot">Source code</a>
+  <p class="small">The research demo uses a public dataset of older Amazon reviews, for research only. It may take a minute to wake up.</p>
+</div></footer>
+
+<script>
+{
+  // [complaints, reviews] per month, Feb 2024 to Apr 2025: CXPilot's output on its sample data
+  const base=[[1,38],[2,37],[6,39],[2,40],[0,37],[0,42],[4,40],[3,37],[1,43],[3,40],[4,42],[1,39]], now=[[2,38],[11,41],[12,35]], top=38;
+  const sum=(a,i)=>a.reduce((s,x)=>s+x[i],0), pct=x=>x*100/top;
+  const win=(a,cls,from)=>{const r=100*sum(a,0)/sum(a,1);
+    return `<div class="win ${cls}">${a.map(([c,n],i)=>`<i style="--h:${pct(100*c/n)}%;--n:${from+i}"></i>`).join('')}<b style="--h:${pct(r)}%"></b></div>`};
+  document.getElementById('chart').innerHTML=win(base,'',0)+win(now,'now',12);
+  document.getElementById('decide').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
+    document.getElementById('state').textContent=b.dataset.s;document.getElementById('said').textContent=b.dataset.m});
+}
+</script>
+</body>
+</html>
