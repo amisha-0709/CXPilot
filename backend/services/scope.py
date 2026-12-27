@@ -68,9 +68,10 @@ def _window_stats(session: Session, workspace_id: str, scope: InvestigationScope
             func.max(ReviewRecord.review_date),
             func.avg(ReviewRecord.rating),
             func.count().filter(ReviewRecord.rating <= 3),
+            func.count(ReviewRecord.rating),
         ).where(*conds)
     ).one()
-    total, products, first, last, avg, negative = row
+    total, products, first, last, avg, negative, rated = row
     dist_rows = session.execute(
         select(ReviewRecord.rating, func.count()).where(*conds).group_by(ReviewRecord.rating)
     ).all()
@@ -79,8 +80,8 @@ def _window_stats(session: Session, workspace_id: str, scope: InvestigationScope
         products_in_scope=products,
         date_first=first.date().isoformat() if first else None,
         date_last=last.date().isoformat() if last else None,
-        rating_distribution={f"{int(r)}_star": n for r, n in sorted(dist_rows) if r is not None},
-        negative_share=round(negative / total, 3) if total else None,
+        rating_distribution={f"{int(r)}_star": n for r, n in sorted((r, n) for r, n in dist_rows if r is not None)},
+        negative_share=round(negative / rated, 3) if rated else None,
         average_rating=round(float(avg), 2) if avg is not None else None,
     )
 

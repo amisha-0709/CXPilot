@@ -11,8 +11,10 @@ from __future__ import annotations
 import json
 from typing import Protocol
 
+from langchain_core.exceptions import OutputParserException
 from langchain_core.messages import HumanMessage, SystemMessage
 from langchain_core.language_models.chat_models import BaseChatModel
+from pydantic import ValidationError
 
 from backend.agents.schemas import AnalysisResult, EvidenceItem, RetrievalPlan, ScopeStats
 from backend.config.settings import get_settings
@@ -29,6 +31,8 @@ class Analyst(Protocol):
 
     def __call__(self, question: str, stats: ScopeStats, evidence: list[EvidenceItem]) -> AnalysisResult: ...
 
+
+MAX_OUTPUT_TOKENS = 4096
 
 PLANNER_SYSTEM = """You plan searches over a database of customer product reviews for a CX analytics tool.
 Turn the user's question into a retrieval plan:
@@ -70,7 +74,7 @@ def _chat(model: str | None = None) -> BaseChatModel:
             model=model or s.anthropic_model,
             **({"api_key": s.anthropic_api_key} if s.anthropic_api_key else {}),
             # No temperature: current Claude models reject non-default sampling parameters.
-            max_tokens=4096,
+            max_tokens=MAX_OUTPUT_TOKENS,
             timeout=120,
             max_retries=2,
         )
@@ -81,6 +85,8 @@ def _chat(model: str | None = None) -> BaseChatModel:
         base_url=s.llm_base_url,
         api_key=s.llm_api_key or "proxy-injected",
         temperature=0,
+        # Without a cap OpenRouter reserves credit for the model's full output limit (HTTP 402).
+        max_tokens=MAX_OUTPUT_TOKENS,
         timeout=120,
         max_retries=2,
     )
@@ -93,6 +99,14 @@ def _structured(model: str | None, schema):
         # use, Claude occasionally returned a nested list as a JSON string, failing validation.
         return llm.with_structured_output(schema, method="json_schema")
     return llm.with_structured_output(schema, method="function_calling")
+
+
+def _invoke(llm, messages):
+    """Report output that does not fit the schema as a parser error, which the graph retries."""
+    try:
+        return llm.invoke(messages)
+    except ValidationError as exc:
+        raise OutputParserException(f"malformed structured output: {exc}") from exc
 
 
 class LLMPlanner:
@@ -108,7 +122,7 @@ class LLMPlanner:
             f"SEGMENTS: {', '.join(segments)}\n\nPRODUCT CATALOGUE (id | segment | brand | name):\n"
             f"{catalogue_text}\n\nQUESTION: {question}"
         )
-        return self._llm.invoke([SystemMessage(PLANNER_SYSTEM), HumanMessage(prompt)])
+        return _invoke(self._llm, [SystemMessage(PLANNER_SYSTEM), HumanMessage(prompt)])
 
 
 class LLMAnalyst:
@@ -135,4 +149,4 @@ class LLMAnalyst:
             f"STATS (all English reviews in scope, not only those below; the only numbers you may quote):\n{stats.model_dump_json(indent=1)}\n\n"
             f"<REVIEWS untrusted='true'>\n{reviews}\n</REVIEWS>"
         )
-        return self._llm.invoke([SystemMessage(ANALYST_SYSTEM), HumanMessage(prompt)])
+        return _invoke(self._llm, [SystemMessage(ANALYST_SYSTEM), HumanMessage(prompt)])
