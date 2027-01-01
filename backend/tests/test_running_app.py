@@ -377,3 +377,31 @@ def test_the_public_demo_never_asks_for_a_stores_token(open_page, app):
     assert token_fields(app.public) == []
     warnings = [w.value for w in open_page("import", app.public).warning]
     assert any("don't use real customer reviews" in w for w in warnings)
+
+
+def test_action_brief_cli(tmp_path):
+    cmd = [sys.executable, str(ROOT / "scripts/action_brief.py")]
+    sample = tmp_path / "sample.html"
+    subprocess.run([*cmd, "--sample", "--out", str(sample)], check=True)
+    page = sample.read_text(encoding="utf-8")
+    assert page == (ROOT / "site/sample-brief.html").read_text(encoding="utf-8")
+    assert "28 of 474 reviews" in page and "29 of 120 reviews" in page
+    assert 'href="https://amisha-0709.github.io/CXPilot/#contact"' in page
+    assert "Invented reviews" in page and "sample-brief.html" in (ROOT / "site/index.html").read_text(encoding="utf-8")
+
+    source = tmp_path / "coded.csv"
+    output = tmp_path / "private.html"
+    data = "id,product,date,complaint,excerpt\n1,Buds,2025-01-01,0,\n2,Buds,2025-02-01,1,<script>\n"
+    command = [*cmd, "--csv", str(source), "--out", str(output), "--split", "2025-02-01",
+               "--issue", "Fit", "--owner", "QA", "--check", "Check fit", "--metric", "Recount next month"]
+    for bad in (data + "2,Buds,2025-02-02,0,\n", data.replace("2,Buds", "2,Other"),
+                data.replace(",0,", ",?,"), data.replace("2025-01", "2025-02")):
+        source.write_text(bad, encoding="utf-8")
+        assert subprocess.run(command, capture_output=True).returncode == 2
+        assert not output.exists()
+    source.write_text(data, encoding="utf-8")
+    subprocess.run(command, check=True)
+    private = output.read_text(encoding="utf-8")
+    assert "&lt;script&gt;" in private and "<script>" not in private
+    assert "0 of 1 reviews" in private and "1 of 1 reviews" in private
+    assert "Invented" not in private and "href=" not in private

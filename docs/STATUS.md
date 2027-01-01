@@ -54,3 +54,7 @@ Checked on 1 January 2027 by cloning the repository into an empty folder, instal
 2. Run a Judge.me or CSV import with one real brand, and check the tags by hand.
 3. Move the public demo to invented reviews. Its database snapshot is a public download that contains the Amazon review text, which the project's own research notes say should not be redistributed.
 4. Add user accounts before hosting more than one brand.
+
+## Optional action brief
+
+The [offline brief](action_brief.md) compares one manually labelled complaint across two periods. The sample uses a fixed text match on invented reviews. No customer data, payment processing, hosted reports or live AI are involved in that example. The service is unvalidated with paying brands.
