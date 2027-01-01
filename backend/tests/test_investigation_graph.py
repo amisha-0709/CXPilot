@@ -640,3 +640,60 @@ def test_a_fix_decided_by_hand_after_a_failed_run_is_not_decided_again(db_engine
         _decide(db_engine, checkpointer, seeded, inv, "reject")
     with session_scope(db_engine) as s:
         assert actions.get_action(s, seeded, action_id).status == "in_progress"
+
+
+KILLED = 77
+
+
+def _approve_and_get_killed(url: str, ws: str, inv: str, method: str, nth: int) -> None:
+    """Runs in its own process: approves, and dies like a killed server just before the nth save."""
+    import os
+
+    from langgraph.checkpoint.postgres import PostgresSaver
+    from sqlalchemy import create_engine
+
+    real, calls = getattr(PostgresSaver, method), []
+
+    def dying(self, *args, **kw):
+        calls.append(1)
+        if len(calls) == nth:
+            os._exit(KILLED)
+        return real(self, *args, **kw)
+
+    setattr(PostgresSaver, method, dying)
+    with postgres_checkpointer(url) as cp:
+        _decide(create_engine(url), cp, ws, inv, "approve")
+
+
+def test_a_process_killed_at_any_save_leaves_one_decision_and_no_stuck_fix(db_engine, checkpointer, seeded):
+    import multiprocessing
+
+    url = db_engine.url.render_as_string(hide_password=False)
+    spawn = multiprocessing.get_context("spawn")  # a fresh process: nothing is flushed when it dies
+    runs = []
+    for method, nth in (("put", 1), ("put", 2), ("put", 3), ("put_writes", 1), ("put_writes", 2), ("put_writes", 3)):
+        inv, action_id = _waiting(db_engine, checkpointer, seeded)
+        p = spawn.Process(target=_approve_and_get_killed, args=(url, seeded, inv, method, nth))
+        runs.append((p, method, nth, inv, action_id))
+    for half in (runs[:3], runs[3:]):
+        for p, *_ in half:
+            p.start()
+        for p, *_ in half:
+            p.join(60)
+    d = deps(db_engine, FakePlanner(BATTERY_PLAN), FakeAnalyst(ANALYSIS))
+    for p, method, nth, inv, action_id in runs:
+        where = (method, nth)
+        assert p.exitcode == KILLED, where
+        out = get_investigation(d, checkpointer, seeded, inv)
+        if out.status == "awaiting_approval":  # the approval was never saved: a person can simply decide
+            assert out.pending_approval and _decisions(db_engine, seeded, action_id) == [], where
+            assert _decide(db_engine, checkpointer, seeded, inv, "reject").status == "completed", where
+            expected = "rejected"
+        else:
+            with pytest.raises(ValueError):
+                _decide(db_engine, checkpointer, seeded, inv, "reject")
+            expected = "approved"
+        assert _decisions(db_engine, seeded, action_id) == [expected], where
+        with session_scope(db_engine) as s:
+            action = actions.get_action(s, seeded, action_id)
+            assert action.status == expected and actions.allowed_next(s, action), where

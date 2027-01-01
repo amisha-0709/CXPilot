@@ -102,9 +102,16 @@ def _decision_lock(deps: InvestigationDeps, thread_id: str, *, wait: bool) -> It
         yield wait or bool(got)
 
 
-def _decided_but_unfinished(snapshot) -> bool:
-    """A decision was saved, but the process stopped before it was carried out completely."""
-    return bool(snapshot.next and not snapshot.interrupts and snapshot.values.get("decision"))
+def _decided_but_unfinished(deps: InvestigationDeps, snapshot) -> bool:
+    """A decision was saved, but the process stopped before it was carried out completely.
+
+    The investigation's row tells, not ``snapshot.next``: that is also empty when the process died between
+    saving a step's results and its checkpoint. The last step is what sets the row to its final status."""
+    if snapshot.interrupts or not snapshot.values.get("decision"):
+        return False
+    with session_scope(deps.engine) as s:
+        row = s.get(Investigation, (snapshot.values["workspace_id"], snapshot.values["investigation_id"]))
+        return row is not None and row.status in ("running", "awaiting_approval")
 
 
 def _action_moved_on(deps: InvestigationDeps, workspace_id: str, action_id: str | None) -> bool:
@@ -129,7 +136,7 @@ def resume_investigation(
         snapshot = graph.get_state(config)
         if not snapshot.values or snapshot.values.get("workspace_id") != workspace_id:
             raise KeyError(f"investigation {investigation_id} not found in workspace {workspace_id}")
-        unfinished = _decided_but_unfinished(snapshot)
+        unfinished = _decided_but_unfinished(deps, snapshot)
         if not (snapshot.interrupts or unfinished):
             raise ValueError(f"investigation {investigation_id} is not awaiting approval")
         if _action_moved_on(deps, workspace_id, snapshot.values.get("action_id")):
@@ -144,7 +151,9 @@ def resume_investigation(
 def _carry_out(graph, config: dict, deps: InvestigationDeps, workspace_id: str, investigation_id: str,
                command: Command | None) -> InvestigationOutcome:
     try:
-        graph.invoke(command, config)  # None continues from the last checkpoint
+        # None continues from the last checkpoint. "sync" saves each step before the next one starts, so the
+        # action can never be changed by a decision that was not saved.
+        graph.invoke(command, config, durability="sync")
     except Exception as exc:
         _mark_failed(deps, workspace_id, investigation_id, f"{type(exc).__name__}: {exc}")
         return InvestigationOutcome(investigation_id, "failed", {}, error=str(exc))
@@ -157,11 +166,11 @@ def get_investigation(deps: InvestigationDeps, checkpointer, workspace_id: str, 
     snapshot = graph.get_state(config)
     if snapshot.values.get("workspace_id") != workspace_id:
         raise KeyError(f"investigation {investigation_id} not found in workspace {workspace_id}")
-    if _decided_but_unfinished(snapshot):
+    if _decided_but_unfinished(deps, snapshot):
         # Opening it is how a person gets here from the stuck action, so finish the saved decision now,
         # unless another process is busy with it.
         with _decision_lock(deps, config["configurable"]["thread_id"], wait=False) as mine:
-            if mine and _decided_but_unfinished(graph.get_state(config)) and not _action_moved_on(
+            if mine and _decided_but_unfinished(deps, graph.get_state(config)) and not _action_moved_on(
                 deps, workspace_id, snapshot.values.get("action_id")
             ):
                 return _carry_out(graph, config, deps, workspace_id, investigation_id, None)
