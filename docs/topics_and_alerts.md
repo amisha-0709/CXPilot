@@ -87,7 +87,7 @@ The labelled passages contain review text, so they stay in local, git-ignored fi
 ## 2. Trends
 `backend/services/topics.py` provides two views:
 - `topic_summary`: topic shares for a scope.
-- `monthly_trend`: per month, the reviews mentioning the topic out of all English reviews in scope.
+- `monthly_trend`: per month, the reviews mentioning the topic out of all analysed reviews in scope.
 
 Rates are per review: a review counts once, however many of its passages mention the topic. Months with no reviews are shown as gaps. In the CLI, months with fewer than 30 reviews are marked unreliable.
 
@@ -164,29 +164,41 @@ reviews without a complaint. All are invented, and each has an English twin with
   two columns, not the 90%: on real English passages the model finds 66% of complaints (above). A Hindi speaker has not checked the set yet.
   A review found two English twins (H007, H050) whose miss can be argued: 92% instead of 90%. The labels stay as written before the first run.
 
-### Would translating into English first help?
-An experiment, not in the app. Run it with `python scripts/evaluate_hinglish.py --translate`, on the same set. The translator is
-[indic-chat-mt-small](https://huggingface.co/altslate/indic-chat-mt-small): MIT licence, and it runs on our own server.
+### Translating them into English first
+A setting, off by default: `TRANSLATE_HINDI=true` (`docs/deployment.md`). On import, reviews in Hindi or Hinglish are translated on our own
+server, and the topic model, the search and the reranker read the translation. People and the AI analyst get the customer's own words.
+Translated reviews count in the totals too, so the rates stay right. The translator is
+[indic-chat-mt-small](https://huggingface.co/altslate/indic-chat-mt-small), MIT licence.
 
-| Share of 100 complaints found | Every review translated | Only those picked by a Hindi word |
-|---|---|---|
-| Today, without translation | 7% | |
-| **Translated first** | **81%** (95% interval 72% to 87%) | **81%** |
-| The same in chat spelling ("nhi", "bhot", "h"; `--chat-spelling`) | 78% (69% to 85%) | **64%** (54% to 73%) |
-| The English twins, about the most translation can reach | 90% | |
+| Share of the same 100 complaints found | |
+|---|---|
+| Without translation | 7% |
+| **Translated, as the app does it** | **81%** (95% interval 72% to 87%) |
+| The same in chat spelling ("nhi", "bhot", "h"; `--chat-spelling`) | **76%** (67% to 83%) |
+| The English twins, about the most translation can reach | 90% |
 
-- **Picking the reviews is the weak spot.** Only Hindi may be sent to the translator: it garbles Spanish and German (of 80 happy reviews, 6 were
-  tagged as complaints, without it 1). A word from `HINDI_WORDS` picks all 120 reviews here, but 97 of them in chat spelling. It needs a
-  better Hindi check first, measured on other text than this set. On two outside Hinglish sets it picks 95% and 97%.
+Run it with `python scripts/evaluate_hinglish.py --translate`.
+
+- **Which reviews are translated.** Only Hindi, because the translator garbles other languages. `is_hindi` needs one clearly Hindi word, or two
+  that other languages share ("hai" is Italian, "ne" French). Its words were chosen on one half of the outside texts and measured on the other:
+
+  | | Taken for Hindi |
+  |---|---|
+  | This set / the same in chat spelling | 119 and 112 of 120 |
+  | [PHINC](https://huggingface.co/datasets/LingoIITGN/PHINC) tweets, half of 13,738 (some are plain English) | 83% |
+  | [COMI-LINGUA](https://huggingface.co/datasets/LingoIITGN/COMI-LINGUA), mixed text in English letters (2,476) / in Hindi letters (500) | 99% / 100% |
+  | English reviews (42,549) | 5 |
+  | Spanish, French and German reviews (7,467) | 0 |
+
+  Other languages in Hindi letters, such as Marathi, are taken for Hindi. Italian, Portuguese and Dutch reviews were not measured.
 - **False alarms:** none in the 20 reviews without a complaint. That is few, so the true share could be up to 16%. With the setting on the
-  model's card (4 beams, slower) it also finds 81, with 1 false alarm. 250 real five-star reviews with an unknown language gained no false alarm,
-  but they come from an English-language site, so they say little about Hinglish.
+  model's card (4 beams, slower) it also finds 81, with 1 false alarm.
 - **Two other free models did worse:** hinglish-translator-0.6b and hinglish2english-qwen2.5-1.5b (both Apache 2.0) each reached 73%, with
   1 and 4 false alarms of 20. NLLB-200 was left out, because its licence forbids commercial use.
 - **It makes mistakes a customer would notice.** "Plug pighal gaya" (the plug melted) became "The plug has gone crazy." About 4 of the 81 hits
-  are luck, as one AI reviewer judged: the topic is right, but the sentence is wrong. So a translation may be used to find the topic, but the original review must be
-  what people see and what counts as evidence.
-- **Cost:** 0.1 to 0.2 seconds a review on 2 to 4 processor cores, and 2.2 GB of extra memory, or 1.2 GB in half precision (fast only on newer
-  processors). The free demo host has about 1 GB left (`docs/deployment.md`), so the demo could not run it as it is.
-- **Measured once by hand, not by the script:** the 4 beams, the other two models, the five-star reviews, Spanish and German, the outside sets and the memory.
-- **Not shown:** how it does on real Hinglish reviews. The set and the word list have the same AI author.
+  are luck, as one AI reviewer judged: the topic is right, but the sentence is wrong. That is why the translation is never shown as a quote.
+- **Cost:** 0.1 to 0.2 seconds a review on 2 to 4 processor cores, so about 3 minutes for 1,000, and 2.2 GB of extra memory. The free demo host
+  has about 1 GB left (`docs/deployment.md`), so it stays off there.
+- **Measured once by hand, not by the script:** the outside texts, the 4 beams, the other two models and the memory.
+- **Not shown:** how it does on real Hinglish reviews, and how good real AI investigations are on them. The set has an AI author, and no
+  Hindi speaker has checked it.

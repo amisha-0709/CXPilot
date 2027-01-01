@@ -76,6 +76,15 @@ docker run -p 7860:7860 cxpilot                       # → http://localhost:786
 ```
 Behind a TLS-inspecting proxy, also pass `--secret id=extra_ca,src=<ca.pem>` and the proxy build args.
 
+## Hindi reviews
+Off by default, also on the public demo, whose host has too little memory. To analyse reviews in Hindi or Hindi mixed with English:
+1. Use a server with about 2.2 GB of memory more than without it (about 4 GB in total), and 2 GB of free disk space.
+2. Run `pip install -r requirements.txt` again, for `sentencepiece`.
+3. Set `TRANSLATE_HINDI=true` and restart the API. The first import downloads the model (1.9 GB).
+4. For reviews that are already stored, run `python scripts/translate_reviews.py --workspace-id NAME`, then check for alerts again.
+
+If the model can't be loaded, an import stops with an error before anything is stored. Numbers and limits: `docs/topics_and_alerts.md`.
+
 ## Verification
 **Streamlit Cloud setup.** Checked in a `python:3.12-slim` container running as a non-root user, with the cloud
 `requirements.txt`, the snapshot served over HTTP, and `streamlit run deploy/streamlit_cloud/streamlit_app.py`:

@@ -61,7 +61,7 @@ def launch_dates(session: Session, workspace_id: str, rules: PulseRules = PulseR
             func.min(ReviewRecord.review_date),
         )
         .join(ReviewRecord, and_(ReviewRecord.workspace_id == ProductRecord.workspace_id, ReviewRecord.product_id == ProductRecord.product_id))
-        .where(ProductRecord.workspace_id == workspace_id, ReviewRecord.language == "en")
+        .where(ProductRecord.workspace_id == workspace_id, ReviewRecord.analysed)
         .group_by(ProductRecord.product_id, ProductRecord.product_category, ProductRecord.first_available_date)
     ).all()
     out = {}
@@ -86,7 +86,7 @@ def window_counts(session: Session, workspace_id: str, product_id: str, start: d
     conds = [
         ReviewRecord.workspace_id == workspace_id,
         ReviewRecord.product_id == product_id,
-        ReviewRecord.language == "en",
+        ReviewRecord.analysed,
         ReviewRecord.review_date >= _utc(start),
         ReviewRecord.review_date < _utc(end),
     ]
@@ -152,7 +152,7 @@ def build_report(
     (the window is cut there); by default the full ``rules.days`` window is used."""
     dates = launch_dates(session, workspace_id, rules)
     if product_id not in dates:
-        raise KeyError(f"product {product_id} has no English reviews in workspace {workspace_id}")
+        raise KeyError(f"product {product_id} has no analysed reviews in workspace {workspace_id}")
     launch, source, category = dates[product_id]
     end = launch + timedelta(days=rules.days)
     if as_of and as_of < end:
@@ -254,7 +254,7 @@ def launch_candidates(session: Session, workspace_id: str, rules: PulseRules = P
             select(func.count()).where(
                 ReviewRecord.workspace_id == workspace_id,
                 ReviewRecord.product_id == pid,
-                ReviewRecord.language == "en",
+                ReviewRecord.analysed,
                 ReviewRecord.review_date >= _utc(launch),
                 ReviewRecord.review_date < _utc(launch + timedelta(days=rules.days)),
             )

@@ -53,24 +53,43 @@ ENGLISH_WORDS = frozenset(
     here
     """.split()
 )
-# Hindi is often written in English letters, mixed with English words. One of these means: do not guess English.
-# Picked from common words in mixed Hindi-English text that (almost) never occur in 57,000 English reviews, plus usual
-# complaint words ("kharab", "bekar"). Hindi words that are English ("main", "hum", "par", "are")
-# or stand in product names ("iPhone SE", "double DIN", the brands Mila and Pura) are left out.
-HINDI_WORDS = frozenset(
+# Hindi is often written in English letters, mixed with English words ("Hinglish"). CLEAR: one of these is enough to call
+# a text Hindi. Common words of mixed Hindi-English text, in the spellings people type, that (almost) never occur in
+# 85,000 English reviews or in Spanish, French and German ones, plus usual complaint words. Names and places are left out.
+CLEAR_HINDI_WORDS = frozenset(
     """
-    hai hain hein hoon hun hu tha thi kya nahi nahin nhi mujhe muje mera meri mere ka ki ke ko ne aur ye yeh wo
-    woh voh bhi bahut bohot kar karna karo kuch aap ek toh liye wala wali raha rahi gaya gayi accha acha acchi
-    haan han koi sab apna apne jo kab kaise kyun kyu abhi phir iska uska isme mein kare kiya karne mai baare aaj
-    tak lagta laga lekin yaad yah kal tum jab karta karti karte mei dekha kitna agar hoga hone chahiye tarah ise
-    paas saath sath rahe diya uske kaafi kafi pata hota thoda sakta sakte pehle pahle baad kaam kabhi hua hui
-    huva jyada zyada itna milta baar bilkul achha achchha achi naya kam sirf bana liya gaye mahine saal hamesha
-    kyunki kyonki bada bahar bura buri sahi thik theek bhai bohat chal chala chalta chalti karke iske isse usse
-    unka sabse kharab kharaab khrab bekar bekaar bakwas jaldi khatam paisa paise gya gyi ghatiya kharid kharida
-    kharidna toot tuta tuti dikkat ekdum wapas vapas barbad faltu ganda gandi mehnga mehenga sasta nakli poora
-    pasand matlab samay
+    aage aaj aana aane aap aapka aapke aapki aapko aapne aata aate aati aaya aaye aayi abhi accha acche acchi achcha
+    achchha achchi achha achhe achhi achi agar agr aisa aisi alag apke apki apko apna apne apni asli aur awaaz awaz
+    baad baaki baar baare baat badi bahar bahot bahut bakwaas bakwas banaya banaye barbaad barbad bekaar bekar bhai
+    bhej bheja bhejo bhi bhohot bhot bht bhut bilkul bohat bohot bura buri chahie chahiye chaiye chal chala chalo
+    chalta chalte chalti chalu cheez chiz chuka dekh dekha dekhi dekhna dekhne dekho dekhte dena dene deta dete deti
+    dikha dikhta dikkat diya diye dobara ekdum faltu galat ganda gandi garam gaya gaye gayee gayi ghante ghar ghatiya
+    ghr gya gye gyi haath hain hamara hamare hamesha hath hmare hmesha hoga hogaya hogayi hoge hogi hogya hona hone
+    hoon hota hote hoti hua huva huwa isiliye iska iske iski isko isliye isme isne isse itna itne itni jaana jaata
+    jaati jagah jaisa jaise jaldi jata jate jati jayega jyaada jyada kaafi kaam kabhi kafi kaha kahan kaisa kaise
+    karega karke karna karne karni karta karti karwa kbhi kehte kharaab kharab khareed kharid kharida kharidna khatam
+    khrab khud kisi kitna kitne kiya krke krna krne krta krte krti kuch kuchh kya kyon kyonki kyu kyun kyunki laga
+    lagi lagta lagte lagti lekin lgta liya liye mahina mahine matlab mehenga mehnga mila milega mili milta milti mje
+    muje mujhe mujhko mujhse naa naahi nahi nahin nakli naya nehi nhi nikal nikla paani paas pahle paisa paise pakka
+    pani pehle pehli phir poora poori raha rahe rahi rakha rehta rha rhi saare saari saath sabhi sabse sahi sakta
+    sakte sakti samajh samay sasta sath shayad shuru sirf skta skte tabhi tarah tera teri theek thik thoda thodi toot
+    tujhe tuti uska uske uski usko usme usne usse wahi waise wala wali wapas wapis warna yaar yaha yahan yahi yeh
+    zaroor zyada
     """.split()
 )
+# These are Hindi too, but also words or names in other languages ("hai" is Italian, "mein" German, "ne" French), in
+# English reviews ("iPhone SE", "double DIN") or in product names. One alone proves nothing.
+SHARED_HINDI_WORDS = frozenset(
+    """
+    acha aise aj baje bada bana din dino dono ek gai haan hai han hein hu hui hun ise iss jab jo ka kab kal kam kar karo karte ke
+    ki kare koi rhe ko kr kro lena mai maine mei mein mera mere meri nai ne pasand pata pe pura puri saal sab tak tha thi
+    toh tum tuta unka vapas wale wo woh voh yaad yah ye h
+    """.split()
+)
+# One of these in a short text: do not guess English. Without the ones that turn up in short English texts ("single DIN", "107 H").
+_NOT_ENGLISH = (CLEAR_HINDI_WORDS | SHARED_HINDI_WORDS) - {"h", "aj", "pe", "din", "dino", "kr", "lena"}
+_CHAT_HAI = re.compile(r"(?<![\d\W]\s)(?<!\d)\bh\b")  # "acchi h" is "acchi hai"; "107 H" and "2 h" are not
+_DEVANAGARI = re.compile(r"[\u0904-\u0939\u0958-\u0961]")
 _WORD = re.compile(r"[^\W\d_]+(?:'[^\W\d_]+)*")
 
 
@@ -89,10 +108,29 @@ def _detector():
     )
 
 
+def _words(text: str) -> set[str]:
+    return {w.replace("'", "") for w in _WORD.findall(text.lower().replace("\u2019", "'"))}
+
+
+def is_hindi(text: str, language: str) -> bool:
+    """Hindi in its own letters, or in English letters with or without English words between.
+
+    ``language`` is what ``detect_languages`` said. Lingua knows Hindi only in its own letters, so it calls the rest
+    unclear, English or something else. Numbers: docs/topics_and_alerts.md."""
+    if len(_DEVANAGARI.findall(text)) >= 3:
+        return True
+    words = _words(text)
+    if words & CLEAR_HINDI_WORDS:
+        return True
+    if not _CHAT_HAI.search(text):
+        words.discard("h")
+    return language in (UNDETERMINED, "en") and ("hai" in words or len(words & SHARED_HINDI_WORDS) >= 2)
+
+
 def _is_short_english(text: str, values) -> bool:
     """Evidence for English in a text that Lingua alone is not sure about."""
-    words = {w.replace("'", "") for w in _WORD.findall(text.lower().replace("\u2019", "'"))}
-    if words & HINDI_WORDS:
+    words = _words(text)
+    if words & _NOT_ENGLISH:
         return False
     evidence = len(words & ENGLISH_WORDS)
     if letter_count(text) < MIN_LETTERS:

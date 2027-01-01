@@ -122,7 +122,7 @@ def window_counts(session: Session, workspace_id: str, as_of: date, rules: Alert
     baseline_from = add_months(recent_from, -rules.baseline_months)
     in_window = and_(
         ReviewRecord.workspace_id == workspace_id,
-        ReviewRecord.language == "en",
+        ReviewRecord.analysed,
         ReviewRecord.review_date >= _utc(baseline_from),
         ReviewRecord.review_date < _utc(as_of),
     )

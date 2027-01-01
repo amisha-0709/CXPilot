@@ -86,10 +86,11 @@ class EvidenceItem(BaseModel):
     review_date: str
     excerpt: str
     relevance: float | None
+    translated: bool = False  # found through a machine translation; the excerpt is the original
 
 
 class WindowStats(BaseModel):
-    """Deterministic numbers about the English reviews in one time window."""
+    """Deterministic numbers about the analysed reviews in one time window."""
 
     reviews_in_scope: int
     products_in_scope: int

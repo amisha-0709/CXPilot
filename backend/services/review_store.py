@@ -17,12 +17,14 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from backend.database.models import ImportBatch, ProductRecord, ReviewChunk, ReviewRecord, Workspace
+from backend.ingestion.language_detection import is_hindi
 from backend.intelligence.chunking import chunk_review
 from backend.intelligence.embeddings import Embedder
 from backend.intelligence.reranking import Reranker
+from backend.intelligence.translation import Translator
 
 PRODUCT_COLUMNS = {c.name for c in ProductRecord.__table__.columns} - {"created_at"}
-REVIEW_COLUMNS = {c.name for c in ReviewRecord.__table__.columns} - {"embedded_at"}
+REVIEW_COLUMNS = {c.name for c in ReviewRecord.__table__.columns} - {"embedded_at", "translated_by"}
 
 
 def ensure_workspace(session: Session, workspace_id: str, name: str | None = None) -> None:
@@ -97,9 +99,11 @@ def load_batch(
 
 
 def embed_missing(
-    session: Session, workspace_id: str, embedder: Embedder, *, batch_size: int = 500, limit: int | None = None
+    session: Session, workspace_id: str, embedder: Embedder, *, batch_size: int = 500, limit: int | None = None,
+    translator: Translator | None = None,
 ) -> int:
-    """Chunk and embed reviews in a workspace that have not been embedded yet.
+    """Chunk and embed reviews in a workspace that have not been embedded yet. With a ``translator``, Hindi passages are
+    translated first and embedded in English; the stored passage keeps the customer's words.
 
     Returns the number of reviews processed.
     """
@@ -107,7 +111,7 @@ def embed_missing(
     while limit is None or done < limit:
         take = batch_size if limit is None else min(batch_size, limit - done)
         rows = session.execute(
-            select(ReviewRecord.review_id, ReviewRecord.review_title, ReviewRecord.review_text_clean)
+            select(ReviewRecord.review_id, ReviewRecord.review_title, ReviewRecord.review_text_clean, ReviewRecord.language)
             .where(ReviewRecord.workspace_id == workspace_id, ReviewRecord.embedded_at.is_(None))
             .order_by(ReviewRecord.review_id)
             .limit(take)
@@ -115,7 +119,14 @@ def embed_missing(
         if not rows:
             break
         chunks = [(r.review_id, c) for r in rows for c in chunk_review(r.review_title, r.review_text_clean)]
-        vectors = embedder.embed([c.text for _, c in chunks]) if chunks else []
+        english: dict[tuple[str, int], str] = {}
+        if translator:
+            hindi_reviews = {r.review_id for r in rows if is_hindi(r.review_text_clean, r.language)}
+            todo = [(rid, c) for rid, c in chunks if rid in hindi_reviews]
+            for (rid, c), text_en in zip(todo, translator.translate([c.text for _, c in todo]) if todo else []):
+                if text_en.strip():
+                    english[rid, c.chunk_index] = text_en.strip()
+        vectors = embedder.embed([english.get((rid, c.chunk_index), c.text) for rid, c in chunks]) if chunks else []
         if chunks:
             session.execute(
                 insert(ReviewChunk)
@@ -127,6 +138,7 @@ def embed_missing(
                             "chunk_index": c.chunk_index,
                             "kind": c.kind,
                             "text": c.text,
+                            "text_en": english.get((rid, c.chunk_index)),
                             "start_char": c.start_char,
                             "end_char": c.end_char,
                             "embedding": vec,
@@ -138,10 +150,12 @@ def embed_missing(
                 .on_conflict_do_nothing()
             )
         now = datetime.now(timezone.utc)
+        translated = {rid for rid, _ in english}
         # ORM bulk UPDATE by primary key (workspace_id, review_id).
         session.execute(
             update(ReviewRecord),
-            [{"workspace_id": workspace_id, "review_id": r.review_id, "embedded_at": now} for r in rows],
+            [{"workspace_id": workspace_id, "review_id": r.review_id, "embedded_at": now,
+              "translated_by": translator.name if r.review_id in translated else None} for r in rows],
         )
         session.flush()
         done += len(rows)
@@ -165,6 +179,7 @@ class ReviewHit:
     similarity: float  # cosine similarity of the excerpt to the query
     keyword_match: bool  # excerpt contains query terms (full-text search)
     score: float  # reciprocal-rank-fusion score from hybrid retrieval
+    excerpt_en: str | None = None  # machine translation of a Hindi excerpt, for the reranker
     relevance: float | None = None  # cross-encoder score when a reranker is used (>0 = clear match)
 
 
@@ -184,7 +199,7 @@ def search_reviews(
     date_to: datetime | None = None,
     max_rating: float | None = None,
     min_rating: float | None = None,
-    language: str | None = "en",
+    analysed_only: bool = True,
     k: int = 20,
     reranker: Reranker | None = None,
 ) -> list[ReviewHit]:
@@ -226,8 +241,8 @@ def search_reviews(
             stmt = stmt.where(ReviewRecord.rating <= max_rating)
         if min_rating is not None:
             stmt = stmt.where(ReviewRecord.rating >= min_rating)
-        if language:
-            stmt = stmt.where(ReviewRecord.language == language)
+        if analysed_only:
+            stmt = stmt.where(ReviewRecord.analysed)
         return stmt
 
     # Keyword side: weight each stemmed query term by its rarity (IDF) within the
@@ -293,6 +308,7 @@ def search_reviews(
                 review_date=r.review_date,
                 review_title=r.review_title,
                 excerpt=chunk.text,
+                excerpt_en=chunk.text_en,
                 excerpt_kind=chunk.kind,
                 excerpt_span=None if chunk.start_char is None else (chunk.start_char, chunk.end_char),
                 review_text=r.review_text_clean,
@@ -304,7 +320,7 @@ def search_reviews(
         if len(hits) == want:
             break
     if reranker and hits:
-        scores = reranker.score(query, [h.excerpt for h in hits])
+        scores = reranker.score(query, [h.excerpt_en or h.excerpt for h in hits])
         hits = [
             ReviewHit(**{**h.__dict__, "relevance": round(sc, 4)})
             for sc, h in sorted(zip(scores, hits), key=lambda x: -x[0])

@@ -1,8 +1,9 @@
 """Complaint-topic tagging of stored passages, topic summaries and monthly trends.
 
 Rates are per review: a review counts once for a topic however many of its
-passages mention it. Denominators are all English reviews in the scope, so a
-rate reads "share of reviews that complain about <topic>".
+passages mention it. Denominators are all analysed reviews in the scope, so a
+rate reads "share of reviews that complain about <topic>". Analysed means in English,
+or translated into it.
 """
 
 from __future__ import annotations
@@ -19,6 +20,9 @@ from backend.database.models import ReviewChunk, ReviewRecord, TopicMention
 from backend.database.session import session_scope
 from backend.intelligence.topic_tagger import TopicTagger
 
+# What the models read: the translation of a Hindi passage, else the passage itself.
+_READ = func.coalesce(ReviewChunk.text_en, ReviewChunk.text).label("text")
+
 
 def tag_workspace(
     engine: Engine,
@@ -29,7 +33,7 @@ def tag_workspace(
     progress: Callable[[int, int], None] | None = None,
     embedder=None,
 ) -> dict[str, int]:
-    """(Re)tag every English passage in the workspace. Previous mentions are replaced, so the
+    """(Re)tag every analysed passage in the workspace. Previous mentions are replaced, so the
     stored tags always come from one tagger version."""
     with session_scope(engine) as s:
         s.execute(delete(TopicMention).where(TopicMention.workspace_id == workspace_id))
@@ -37,18 +41,18 @@ def tag_workspace(
             select(func.count())
             .select_from(ReviewChunk)
             .join(ReviewRecord, and_(ReviewRecord.workspace_id == ReviewChunk.workspace_id, ReviewRecord.review_id == ReviewChunk.review_id))
-            .where(ReviewChunk.workspace_id == workspace_id, ReviewRecord.language == "en")
+            .where(ReviewChunk.workspace_id == workspace_id, ReviewRecord.analysed)
         )
     passages = mentions = 0
     last_key: tuple[str, int] = ("", -1)
     while True:
         with session_scope(engine) as s:
             rows = s.execute(
-                select(ReviewChunk.review_id, ReviewChunk.chunk_index, ReviewChunk.text, ReviewChunk.embedding)
+                select(ReviewChunk.review_id, ReviewChunk.chunk_index, _READ, ReviewChunk.embedding)
                 .join(ReviewRecord, and_(ReviewRecord.workspace_id == ReviewChunk.workspace_id, ReviewRecord.review_id == ReviewChunk.review_id))
                 .where(
                     ReviewChunk.workspace_id == workspace_id,
-                    ReviewRecord.language == "en",
+                    ReviewRecord.analysed,
                     # keyset pagination over the primary key
                     (ReviewChunk.review_id > last_key[0])
                     | ((ReviewChunk.review_id == last_key[0]) & (ReviewChunk.chunk_index > last_key[1])),
@@ -89,7 +93,7 @@ def _review_filters(
     date_from: date | None = None,
     date_to: date | None = None,
 ) -> list:
-    conds = [ReviewRecord.workspace_id == workspace_id, ReviewRecord.language == "en"]
+    conds = [ReviewRecord.workspace_id == workspace_id, ReviewRecord.analysed]
     if product_ids:
         conds.append(ReviewRecord.product_id.in_(product_ids))
     if category:
@@ -113,7 +117,7 @@ def _mentioned_reviews(workspace_id: str, topic: str | None = None):
 class TopicCount:
     topic: str
     reviews: int  # reviews mentioning the topic
-    total_reviews: int  # all English reviews in scope
+    total_reviews: int  # all analysed reviews in scope
 
     @property
     def rate(self) -> float:
@@ -192,9 +196,9 @@ def tag_reviews(
         delete(TopicMention).where(TopicMention.workspace_id == workspace_id, TopicMention.review_id.in_(review_ids))
     )
     rows = session.execute(
-        select(ReviewChunk.review_id, ReviewChunk.chunk_index, ReviewChunk.text, ReviewChunk.embedding)
+        select(ReviewChunk.review_id, ReviewChunk.chunk_index, _READ, ReviewChunk.embedding)
         .join(ReviewRecord, and_(ReviewRecord.workspace_id == ReviewChunk.workspace_id, ReviewRecord.review_id == ReviewChunk.review_id))
-        .where(ReviewChunk.workspace_id == workspace_id, ReviewChunk.review_id.in_(review_ids), ReviewRecord.language == "en")
+        .where(ReviewChunk.workspace_id == workspace_id, ReviewChunk.review_id.in_(review_ids), ReviewRecord.analysed)
     ).all()
     if not rows:
         return 0

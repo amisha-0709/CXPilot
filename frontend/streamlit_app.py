@@ -120,10 +120,11 @@ def page_title(title: str, lead: str) -> None:
     st.markdown(f":gray[{lead}]")
 
 
-def review_card(rating, when: str | None, text: str, product: str | None = None, tag: str | None = None) -> str:
+def review_card(rating, when: str | None, text: str, product: str | None = None, tag: str | None = None, translated: bool = False) -> str:
     stars = "" if rating is None else (f'<span class="cx-stars" role="img" aria-label="{rating:.0f} out of 5 stars">'
                                        f'{"★" * int(rating)}<i>{"★" * (5 - int(rating))}</i></span>')
-    bits = [f"<b>{html.escape(tag)}</b>" if tag else "", stars, day(when), html.escape(short(product)) if product else ""]
+    bits = [f"<b>{html.escape(tag)}</b>" if tag else "", stars, day(when), html.escape(short(product)) if product else "",
+            "Found by translation" if translated else ""]
     return f'<article class="cx-review"><p class="cx-meta">{"".join(f"<span>{b}</span>" for b in bits if b)}</p><p>{html.escape(text)}</p></article>'
 
 
@@ -132,7 +133,7 @@ def show_reviews(reviews: list[dict], limit: int = 8, product: bool = True) -> N
     for r in reviews[:limit]:
         text = r["review_text_clean"]
         cards.append(review_card(r.get("rating"), r["review_date"], text[:600] + ("…" if len(text) > 600 else ""),
-                                 r.get("product_name") if product else None))
+                                 r.get("product_name") if product else None, translated=r.get("translated", False)))
     if cards:
         st.html(f'<div class="cx-reviews">{"".join(cards)}</div>')
     else:
@@ -387,7 +388,7 @@ def topics_page() -> None:
     left, right = st.columns(2, gap="medium")
     with left, st.container(border=True, key="panel_topics"):
         st.subheader("Most common complaints", anchor=False)
-        st.caption(f"Share of {s['total_reviews']:,} English reviews. One review can mention several.")
+        st.caption(f"Share of {s['total_reviews']:,} analysed reviews. One review can mention several.")
         y = alt.Y("label:N", sort=list(df["label"]), title=None, axis=alt.Axis(labelLimit=260, ticks=False, domain=False, labelFontSize=13, labelPadding=8))
         x = alt.X("rate:Q", axis=None, scale=alt.Scale(domain=[0, df["rate"].max() * 1.18]))
         base = alt.Chart(df)
@@ -523,7 +524,7 @@ def question_title(q: str, limit: int = 110) -> str:
 
 
 def window_facts(name: str, s: dict) -> str:
-    return (f"**{name}**  \n{s['reviews_in_scope']:,} English reviews, {day(s['date_first'])} to {day(s['date_last'])}  \n"
+    return (f"**{name}**  \n{s['reviews_in_scope']:,} analysed reviews, {day(s['date_first'])} to {day(s['date_last'])}  \n"
             f"Average {s['average_rating']}★, {pct(s['negative_share'])} gave 1 to 3 stars")
 
 
@@ -605,7 +606,7 @@ def investigations_page() -> None:
                 if base and base["reviews_in_scope"]:
                     st.markdown(window_facts("Before", base))
                 elif base:
-                    st.markdown("**Before**  \nNo English reviews in the earlier period.")
+                    st.markdown("**Before**  \nNo analysed reviews in the earlier period.")
         with st.expander("Details"):
             st.markdown(md(d["question"]))
             st.caption(f"{sel} · {label(d['status'])}" + (f" · written by {d['model']}" if d.get("model") else ""))
@@ -629,7 +630,7 @@ def investigations_page() -> None:
     if ev := d.get("evidence"):
         st.subheader("Reviews used", anchor=False)
         st.html('<div class="cx-reviews">' + "".join(
-            review_card(e.get("rating"), e.get("review_date"), e["excerpt"], e.get("product_name"), e["label"]) for e in ev) + "</div>")
+            review_card(e.get("rating"), e.get("review_date"), e["excerpt"], e.get("product_name"), e["label"], e.get("translated", False)) for e in ev) + "</div>")
 
 
 # ------------------------------------------------------------------ actions
@@ -708,6 +709,16 @@ def actions_page() -> None:
 # ------------------------------------------------------------------ import
 
 
+def language_note(out: dict) -> None:
+    """Reviews that are stored but never analysed must not go unnoticed."""
+    if out.get("translated"):
+        st.caption(f"Reviews in Hindi, or Hindi mixed with English: {out['translated']}. A machine translated them to find their complaints. "
+                   "You always see the customer's own words.")
+    if out.get("not_analysed"):
+        st.warning(f"**Not analysed: {out['not_analysed']}.** These reviews are stored, but they are in a language CXPilot can't read "
+                   "or too short to tell. Their complaints are not in any number or alert.")
+
+
 def csv_import() -> None:
     if PUBLIC_DEMO:
         st.warning("This demo is public, so anyone can see what you upload. Please don't use real customer reviews here.")
@@ -719,13 +730,14 @@ def csv_import() -> None:
     if up and st.button("Import", type="primary"):
         with st.spinner("Importing the reviews and finding complaints…"):
             try:
-                out = post(f"/workspaces/{target}/imports/csv", files={"file": (up.name, up.getvalue(), "text/csv")},
+                out = post(f"/workspaces/{target}/imports/csv", files={"file": (up.name, up.getvalue(), "text/csv")}, timeout=1800,
                            data={"default_category": cat} if cat else {})
             except RuntimeError as exc:
                 st.error(str(exc))
                 return
         st.success(f"{out['inserted']} new reviews, {out['skipped_existing']} already present, {out['rejected_count']} rejected, "
                    f"{out['products']} products, {out['topic_mentions']} complaints found")
+        language_note(out)
         with st.expander("How your columns were read"):
             st.json(out["column_map"])
         if out["rejected"]:
@@ -764,9 +776,7 @@ def judgeme_import() -> None:
                f"{out['products']} products, {out['topic_mentions']} complaints found")
     if out["not_published"]:
         st.caption(f"{out['not_published']} of these reviews are not published on the store.")
-    if out["non_english"]:
-        st.caption(f"{out['non_english']} are not in English, or too short to tell; alerts and "
-                   "investigations use English reviews only.")
+    language_note(out)
     if out["rejected"]:
         st.dataframe(pd.DataFrame(out["rejected"]), hide_index=True)
 

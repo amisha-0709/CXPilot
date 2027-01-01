@@ -24,6 +24,10 @@ class Settings(BaseSettings):
     embedding_dim: int = 384
     embedding_batch_size: int = 32  # measured fastest on CPU
 
+    # Translate reviews in Hindi, or Hindi mixed with English, so their complaints are counted too. Runs on this computer:
+    # a 1.9 GB download once and about 2.2 GB more memory.
+    translate_hindi: bool = False
+
     # LLM provider: "anthropic" (Claude API, needs a Claude API key), "openrouter" (any
     # OpenAI-compatible endpoint), or "auto" = anthropic when a Claude API key is set.
     llm_provider: str = "auto"

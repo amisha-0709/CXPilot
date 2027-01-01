@@ -17,6 +17,7 @@ class Services:
     planner: Callable[[], Any]
     analyst: Callable[[], Any]
     tagger: Callable[[], Any]
+    translator: Callable[[], Any] = lambda: None  # None: Hindi reviews are not translated
     _cache: dict[str, Any] = field(default_factory=dict)
 
     def get(self, name: str) -> Any:
@@ -65,5 +66,12 @@ def default_services() -> Services:
 
         return load_tagger()
 
+    def translator():
+        if not get_settings().translate_hindi:
+            return None
+        from backend.intelligence.translation import get_translator
+
+        return get_translator()
+
     url = get_settings().database_url
-    return Services(get_engine(url), url, embedder, reranker, planner, analyst, tagger)
+    return Services(get_engine(url), url, embedder, reranker, planner, analyst, tagger, translator)

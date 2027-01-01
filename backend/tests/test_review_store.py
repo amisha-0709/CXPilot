@@ -117,7 +117,7 @@ def test_embed_and_search_with_filters(db_session):
     assert {h.review_id for h in review_store.search_reviews(db_session, "ws_a", "battery", EMB, product_ids=["p2"])} == {"r4"}
     assert {h.review_id for h in review_store.search_reviews(db_session, "ws_a", "battery", EMB, min_rating=4)} == {"r3"}
     assert "r5" not in {h.review_id for h in review_store.search_reviews(db_session, "ws_a", "bateria", EMB)}
-    assert {h.review_id for h in review_store.search_reviews(db_session, "ws_a", "bateria", EMB, language="es")} == {"r5"}
+    assert "r5" in {h.review_id for h in review_store.search_reviews(db_session, "ws_a", "bateria", EMB, analysed_only=False)}
     dated = review_store.search_reviews(
         db_session, "ws_a", "battery", EMB,
         date_from=datetime(2022, 2, 1, tzinfo=timezone.utc), date_to=datetime(2022, 4, 1, tzinfo=timezone.utc),

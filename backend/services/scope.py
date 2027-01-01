@@ -11,8 +11,8 @@ from backend.agents.schemas import InvestigationScope, ScopeStats, WindowChange,
 from backend.database.models import ProductRecord, ReviewRecord
 
 
-def scope_filters(workspace_id: str, scope: InvestigationScope, *, language: str | None = "en") -> list:
-    conds = [ReviewRecord.workspace_id == workspace_id]
+def scope_filters(workspace_id: str, scope: InvestigationScope) -> list:
+    conds = [ReviewRecord.workspace_id == workspace_id, ReviewRecord.analysed]
     if scope.product_ids:
         conds.append(ReviewRecord.product_id.in_(scope.product_ids))
     if scope.product_category:
@@ -21,15 +21,13 @@ def scope_filters(workspace_id: str, scope: InvestigationScope, *, language: str
         conds.append(ReviewRecord.review_date >= datetime.combine(scope.date_from, time.min, timezone.utc))
     if scope.date_to:
         conds.append(ReviewRecord.review_date < datetime.combine(scope.date_to, time.min, timezone.utc))
-    if language:
-        conds.append(ReviewRecord.language == language)
     return conds
 
 
 def scope_stats(
     session: Session, workspace_id: str, scope: InvestigationScope, *, signal: dict | None = None
 ) -> ScopeStats:
-    """Counts over all English reviews in scope (rating_focus does not narrow the statistics).
+    """Counts over all analysed reviews in scope (rating_focus does not narrow the statistics).
 
     With ``scope.baseline_from`` the same counts are computed for the window before
     the scope, together with the change between the two. ``signal`` is passed through."""

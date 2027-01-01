@@ -75,13 +75,28 @@ class FakeAI(BaseHTTPRequestHandler):
         pass
 
 
+# The real API with translation switched on. Only the 1.9 GB model is a stand-in: it knows one sentence.
+TRANSLATING_API = """
+from backend.api.main import app
+from backend.intelligence import translation
+
+class StandIn:
+    name = "stand-in"
+    def translate(self, texts):
+        return ["The battery dies after two hours." for _ in texts]
+
+translation.get_translator = lambda: StandIn()
+"""
+HINDI = "Do ghante mein hi band ho jata hai, bilkul bekar"
+
+
 def _free_port() -> int:
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
         return s.getsockname()[1]
 
 
-def _start_api(folder, db_url: str, **settings: str) -> tuple[subprocess.Popen, str]:
+def _start_api(folder, db_url: str, module: str = "backend.api.main", **settings: str) -> tuple[subprocess.Popen, str]:
     """The API as a person starts it, but never with their keys or .env (it is read from the working folder)."""
     private = ("API_KEY", "LLM_", "DATABASE_URL", "CXPILOT_")
     env = {k: v for k, v in os.environ.items() if not any(p in k for p in private)}
@@ -89,7 +104,7 @@ def _start_api(folder, db_url: str, **settings: str) -> tuple[subprocess.Popen, 
     port = _free_port()
     log = folder / f"api-{port}.log"
     with open(log, "w") as out:
-        proc = subprocess.Popen([sys.executable, "-m", "uvicorn", "backend.api.main:app", "--port", str(port)],
+        proc = subprocess.Popen([sys.executable, "-m", "uvicorn", f"{module}:app", "--port", str(port)],
                                 cwd=folder, env=env, stdout=out, stderr=subprocess.STDOUT)
     url = f"http://127.0.0.1:{port}"
     for _ in range(240):
@@ -136,9 +151,12 @@ def app(tmp_path_factory):
         started.append(proc)
         proc, public = _start_api(folder, db_url, CXPILOT_ENV="demo", LLM_ENABLED="false")
         started.append(proc)
+        (folder / "translating_api.py").write_text(TRANSLATING_API)
+        proc, hindi = _start_api(folder, db_url, "translating_api", CXPILOT_API_KEY=KEY, TRANSLATE_HINDI="true", LLM_ENABLED="false")
+        started.append(proc)
         with httpx.Client(base_url=private, headers={"X-API-Key": KEY}, timeout=180, trust_env=False) as http:
             first = {ws: _import(http, ws, csv) for ws, csv in (("brand-a", CSV_A), ("brand-b", CSV_B))}
-            yield SimpleNamespace(http=http, private=private, public=public, first=first, db_url=db_url)
+            yield SimpleNamespace(http=http, private=private, public=public, hindi=hindi, first=first, db_url=db_url)
     finally:
         for proc in started:
             proc.terminate()
@@ -303,6 +321,21 @@ def test_fixes_stored_by_older_versions_need_an_approval_too_and_are_never_stuck
     _store_status(app, detail, "pending_approval")
     assert app.http.get(action).json()["allowed_next"] == ["approved", "rejected"]
     assert move("in_progress") == 409 and move("approved") == 200 and move("in_progress") == 200
+
+
+def test_a_hindi_review_is_counted_when_translation_is_on_and_reported_as_not_analysed_when_it_is_off(app):
+    csv = HEAD + f"h1,BT-1,Acme Phone,1,2024-02-01,\"{HINDI}\",Phones\nh2,BT-1,Acme Phone,5,2024-02-02,Muy buena calidad del producto y muy bonito,Phones\n"
+    off = _import(app.http, "brand-hindi-off", csv)
+    assert (off["inserted"], off["translated"], off["not_analysed"], off["topic_mentions"]) == (2, 0, 2, 0)
+
+    with httpx.Client(base_url=app.hindi, headers={"X-API-Key": KEY}, timeout=180, trust_env=False) as http:
+        on = _import(http, "brand-hindi", csv)
+        assert (on["inserted"], on["translated"], on["not_analysed"]) == (2, 1, 1) and on["topic_mentions"] >= 1
+        summary = http.get("/workspaces/brand-hindi/topics/summary").json()
+        assert summary["total_reviews"] == 1 and "battery" in {t["topic"] for t in summary["topics"]}, summary
+        hits = http.get("/workspaces/brand-hindi/reviews/search", params={"q": "battery dies"}).json()
+        # Found by its translation, shown in the customer's own words.
+        assert [(h["excerpt"], h["translated"]) for h in hits] == [(HINDI, True)]
 
 
 PAGES = ("overview", "alerts", "topics", "launches", "investigations", "actions", "import")

@@ -76,7 +76,7 @@ curl ────────────┘                                    
 |---|---|
 | Language | Python 3.12 |
 | Database | Postgres 16, pgvector 0.6 (HNSW index), full-text `tsvector` (GIN index) |
-| ORM and migrations | SQLAlchemy 2, Alembic (migrations 0001–0005) |
+| ORM and migrations | SQLAlchemy 2, Alembic (migrations 0001–0006) |
 | Retrieval embeddings | `sentence-transformers/all-MiniLM-L6-v2` (384-d) |
 | Reranker | `cross-encoder/ms-marco-MiniLM-L-6-v2` |
 | Topic tagger | `BAAI/bge-small-en-v1.5`, fine-tuned (HF repo `ammu0709/cxpilot-topic-tagger`) |
@@ -104,7 +104,7 @@ backend/
   database/
     models.py                    SQLAlchemy tables (see §6)
     session.py                   engine + session_scope()
-    migrations/versions/0001…0005
+    migrations/versions/0001…0006
   ingestion/
     datasets/amazon_reviews_2023.py   streaming builder for the Amazon sample
     csv_import.py                CSV parsing, column aliases, validation (max 50,000 rows)
@@ -155,6 +155,7 @@ scripts/
   label_topics.py                Claude-labels passages and sentences (silver labels)
   evaluate_topics.py             tagger evaluation (split, report, mock check)
   evaluate_hinglish.py           how many complaints are found in mixed Hindi-English reviews, also after translation
+  translate_reviews.py           translate the Hindi reviews a workspace already has (TRANSLATE_HINDI)
   train_topic_encoder.py         fine-tune, evaluate, publish the topic encoder
   export_demo_db.sh              pg_dump → deploy/data/cxpilot.dump
   publish_cloud_snapshot.py      dump → pgserver data dir → pgdata.tar.gz → HF dataset
@@ -257,6 +258,7 @@ docs/                            per-area documentation (see §19)
 - `0003`: topic mentions and alerts.
 - `0004`: launch reports.
 - `0005`: alert episodes (`last_significant_as_of`).
+- `0006`: Hindi translation (`reviews.translated_by`, `review_chunks.text_en`). `ReviewRecord.analysed` decides which reviews count.
 
 ---
 
@@ -420,7 +422,7 @@ A passage is tagged only when it **reports a problem**. "Battery lasts all day" 
 
 ### 9.2 Trends (`backend/services/topics.py`)
 - `topic_summary` gives topic shares for a scope.
-- `monthly_trend` gives, for each month, the reviews mentioning a topic out of all English reviews in scope.
+- `monthly_trend` gives, for each month, the reviews mentioning a topic out of all analysed reviews in scope.
 - Counts are per review: a review counts once, however many of its passages mention the topic.
 - Months with no reviews are gaps. The CLI marks months with fewer than 30 reviews as unreliable.
 

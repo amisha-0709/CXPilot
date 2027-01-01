@@ -8,7 +8,7 @@ so a complaint missed because of the Hindi can be told apart from one that is mi
     python scripts/evaluate_hinglish.py --translate                  # also after translation into English
     python scripts/evaluate_hinglish.py --translate --chat-spelling  # the same with "nhi", "bhot", "h"
 
-``--translate`` is an experiment, the app does not use it. It needs ``pip install sentencepiece`` and downloads 1.9 GB once.
+``--translate`` shows what TRANSLATE_HINDI=true gives in the app. It downloads 1.9 GB once.
 """
 
 from __future__ import annotations
@@ -27,14 +27,13 @@ import numpy as np
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from backend.ingestion.language_detection import HINDI_WORDS, detect_languages  # noqa: E402
+from backend.ingestion.language_detection import detect_languages, is_hindi  # noqa: E402
 from backend.intelligence.embeddings import get_embedder  # noqa: E402
 from backend.intelligence.topic_tagger import load_tagger  # noqa: E402
+from backend.intelligence.translation import get_translator  # noqa: E402
 
 DATA = ROOT / "datasets" / "samples" / "hinglish_reviews.csv"
 
-# MIT licence, trained only on data that allows commercial use (says its card). Pinned, so the numbers can be repeated.
-TRANSLATOR = ("altslate/indic-chat-mt-small", "958254078041a484e8fbf1565156c89bc84573a9")
 # How many people type these words in chats and reviews.
 CHAT_SPELLING = {
     "hai": "h", "hain": "h", "nahi": "nhi", "bahut": "bhot", "mein": "me", "raha": "rha", "rahe": "rhe", "rahi": "rhi", "gaya": "gya",
@@ -46,24 +45,6 @@ CHAT_SPELLING = {
 
 def chat_spelling(text: str) -> str:
     return re.sub(r"[a-z]+", lambda m: CHAT_SPELLING.get(m.group(), m.group()), text.lower()).rstrip(".")
-
-
-def translate(texts: list[str]) -> list[str]:
-    import torch
-    from transformers import AutoModelForSeq2SeqLM, AutoTokenizer
-
-    name, revision = TRANSLATOR
-    tok = AutoTokenizer.from_pretrained(name, revision=revision, src_lang="hi")
-    model = AutoModelForSeq2SeqLM.from_pretrained(name, revision=revision, use_safetensors=True).eval()
-    out: list[str] = []
-    started = time.time()
-    for i in range(0, len(texts), 16):
-        batch = tok(texts[i : i + 16], return_tensors="pt", padding=True)
-        with torch.inference_mode():
-            ids = model.generate(**batch, forced_bos_token_id=tok.get_lang_id("en"), num_beams=1, max_new_tokens=128)  # the card uses 4: slower, 81 found too, 1 false alarm
-        out += [t.strip() for t in tok.batch_decode(ids, skip_special_tokens=True)]
-    print(f"Translated {len(texts)} reviews, {(time.time() - started) / len(texts):.2f} seconds each")
-    return out
 
 
 def share(k: int, n: int) -> str:
@@ -87,10 +68,12 @@ def main() -> None:
     kinds = ["english", "hinglish"]
     if opts.translate:
         kinds.append("translated")
-        for r, text in zip(rows, translate([r["hinglish"] for r in rows])):
-            r["translated"] = text
-            r["picked"] = bool(HINDI_WORDS & set(re.findall(r"[a-z]+", r["hinglish"].lower())))
-        print(f"Has a word from HINDI_WORDS, so the app could pick it for translation: {sum(r['picked'] for r in rows)} of {len(rows)}")
+        texts = [r["hinglish"] for r in rows]
+        translator, started = get_translator(), time.time()
+        for r, text, lang in zip(rows, translator.translate(texts), detect_languages(texts)):
+            r["translated"], r["picked"] = text, is_hindi(r["hinglish"], lang.language)
+        print(f"Translated {len(rows)} reviews, {(time.time() - started) / len(rows):.2f} seconds each")
+        print(f"Recognised as Hindi, so the app translates it: {sum(r['picked'] for r in rows)} of {len(rows)}")
     tagger, embedder = load_tagger(), get_embedder()
     for kind in kinds:
         texts = [r[kind] for r in rows]
@@ -116,8 +99,13 @@ def main() -> None:
         print("  false alarm, as imported today      ", share(sum(counted(r, kind) and bool(r[f'{kind}_topics']) for r in good), len(good)))
         print("  false alarm if every one were read  ", share(sum(bool(r[f'{kind}_topics']) for r in good), len(good)))
     if opts.translate:  # the others are read as they are, like today
-        hits = sum(counted(r, k) and found(r, k) for r in bad for k in ["translated" if r["picked"] else "hinglish"])
-        print("  found if only the picked are translated ", share(hits, len(bad)))
+        # Translated ones always count in the app, whatever language the translation looks like.
+        def in_app(r: dict, test) -> bool:
+            return test(r, "translated") if r["picked"] else counted(r, "hinglish") and test(r, "hinglish")
+
+        print("\nIN THE APP, WITH TRANSLATE_HINDI=true:")
+        print("  complaint found                     ", share(sum(in_app(r, found) for r in bad), len(bad)))
+        print("  false alarm                         ", share(sum(in_app(r, lambda x, k: bool(x[f"{k}_topics"])) for r in good), len(good)))
 
     last = kinds[-1]  # the translation when there is one
     print(f"\nRight topic if read, by topic ({last} / English twin, of 5):")

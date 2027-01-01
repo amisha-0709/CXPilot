@@ -22,8 +22,10 @@ from sqlalchemy import (
     String,
     Text,
     func,
+    or_,
 )
 from sqlalchemy.dialects.postgresql import JSONB, TSVECTOR
+from sqlalchemy.ext.hybrid import hybrid_property
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 EMBEDDING_DIM = 384
@@ -114,6 +116,17 @@ class ReviewRecord(Base):
     import_batch_id: Mapped[str] = mapped_column(String(100))
     source_payload: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
     embedded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    translated_by: Mapped[str | None] = mapped_column(String(200))  # the model that translated its passages
+
+    @hybrid_property
+    def analysed(self) -> bool:
+        """The topic model can read it: written in English, or translated. Only these count, in every rate and total."""
+        return self.language == "en" or self.translated_by is not None
+
+    @analysed.inplace.expression
+    @classmethod
+    def _analysed(cls):
+        return or_(cls.language == "en", cls.translated_by.is_not(None))
 
     __table_args__ = (
         ForeignKeyConstraint(
@@ -136,7 +149,8 @@ class ReviewChunk(Base):
     review_id: Mapped[str] = mapped_column(String(100), primary_key=True)
     chunk_index: Mapped[int] = mapped_column(Integer, primary_key=True)
     kind: Mapped[str] = mapped_column(String(10))
-    text: Mapped[str] = mapped_column(Text)
+    text: Mapped[str] = mapped_column(Text)  # the customer's own words
+    text_en: Mapped[str | None] = mapped_column(Text)  # machine translation, for the models only: never shown as a quote
     start_char: Mapped[int | None] = mapped_column(Integer)
     end_char: Mapped[int | None] = mapped_column(Integer)
     text_tsv = mapped_column(TSVECTOR, Computed("to_tsvector('english', text)", persisted=True))

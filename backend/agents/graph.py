@@ -375,6 +375,7 @@ def build_graph(deps: InvestigationDeps, checkpointer=None):
                 review_date=h.review_date.date().isoformat(),
                 excerpt=h.excerpt,
                 relevance=h.relevance,
+                translated=h.excerpt_en is not None,
             ).model_dump()
             for i, h in enumerate(hits, start=1)
         ]
@@ -388,7 +389,7 @@ def build_graph(deps: InvestigationDeps, checkpointer=None):
         analysis = AnalysisResult(
             summary=(
                 "No reviews in scope matched this question closely enough to support an answer. "
-                f"{stats['reviews_in_scope']} English reviews were in scope."
+                f"{stats['reviews_in_scope']} analysed reviews were in scope."
             ),
             findings=[],
             uncertainty="Absence of matching reviews is not evidence that the issue does not exist.",

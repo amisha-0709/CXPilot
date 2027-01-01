@@ -31,8 +31,8 @@ Checked on 1 January 2027 by cloning the repository into an empty folder, instal
 | A rejected or waiting fix could be reopened and worked on without approval | A fix could be started and closed though nobody approved it | **Fixed** |
 | Some short English reviews were ignored | "Does not fit my phone." now counts as a complaint: 98% of short English complaints are recognised, before 84% (`docs/data_sources.md`). Only for reviews imported from now on: the demo's database still has the old labels | **Fixed**, demo data open |
 | Very short reviews without a clear English word are ignored | "Junk", "Poor quality" | **Open** |
-| Only English is analysed | Of 100 invented complaints in Hinglish (Hindi and English mixed, or Hindi in English letters), 7 are found; of the same ones in English, 90. Translating first lifts it to 81, or 64 in chat spelling, in an experiment that is not in the app (`docs/topics_and_alerts.md`). Reviews in other languages are stored but ignored | **Open** |
-| After a CSV import, the web page does not say how many reviews were stored but not analysed because of their language | A brand with many Hindi reviews could think all is well. The Judge.me import does say it, and so does the API (`non_english`) | **Open** |
+| Reviews in Hindi, or Hindi mixed with English, are not analysed unless translation is switched on | Of 100 invented complaints, 7 are found without it. With `TRANSLATE_HINDI=true` 81 are, or 76 in chat spelling; of the same ones in English, 90 (`docs/topics_and_alerts.md`). Not tried on real Hinglish reviews. It needs 2.2 GB more memory, so the public demo runs without it. Other languages are stored but ignored | **Setting, off by default** |
+| After a CSV import, the web page did not say how many reviews were stored but not analysed because of their language | A brand with many Hindi reviews could think all is well. Both imports now show a warning with the number | **Fixed** |
 | Small products get no alerts | An alert needs about 60 recent reviews and 120 from the year before | By design |
 
 ## Only a demo, or not proven

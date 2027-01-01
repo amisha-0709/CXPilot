@@ -11,6 +11,7 @@ psycopg[binary]>=3.2
 pgvector>=0.3
 pydantic-settings>=2.4
 sentence-transformers>=3.0
+sentencepiece>=0.2  # only used with TRANSLATE_HINDI=true
 torch>=2.4  # install from https://download.pytorch.org/whl/cpu for CPU-only machines
 # Investigation workflow (Workstream 4)
 langgraph>=1.0

@@ -101,7 +101,7 @@ REPORT_FIELDS = (
 
 def _reviews(session: Session, ws: str, ids: list[str]) -> list[dict]:
     by_id = {r.review_id: r for r in review_store.get_reviews(session, ws, ids)}
-    return [_row(by_id[i], *REVIEW_FIELDS) for i in ids if i in by_id]
+    return [{**_row(by_id[i], *REVIEW_FIELDS), "translated": by_id[i].translated_by is not None} for i in ids if i in by_id]
 
 
 # ------------------------------------------------------------------ app
@@ -149,6 +149,7 @@ def overview(ws: str = Depends(workspace), session: Session = DB) -> dict:
         "products": count(ProductRecord),
         "reviews": count(ReviewRecord),
         "reviews_english": count(ReviewRecord, ReviewRecord.language == "en"),
+        "reviews_translated": count(ReviewRecord, ReviewRecord.translated_by.is_not(None)),
         "reviews_first": _iso(first),
         "reviews_last": _iso(last),
         "tagged_mentions": count(TopicMention),
@@ -190,7 +191,7 @@ def search(
     )
     return [
         {"review_id": h.review_id, "product_name": h.product_name, "rating": h.rating, "review_date": _iso(h.review_date),
-         "excerpt": h.excerpt, "relevance": h.relevance}
+         "excerpt": h.excerpt, "relevance": h.relevance, "translated": h.excerpt_en is not None}
         for h in hits
     ]
 
@@ -551,6 +552,15 @@ def pulse_investigate(
 # ------------------------------------------------------------------ imports
 
 
+def _translator(svc: Services):
+    """Loaded before anything is stored, so a failed start leaves no half-finished import."""
+    try:
+        return svc.get("translator")
+    except (ImportError, OSError, ValueError) as exc:
+        raise HTTPException(503, "Nothing was imported: TRANSLATE_HINDI is on, but the translation model could not be loaded. "
+                                 "See \"Hindi reviews\" in docs/deployment.md, or turn the setting off.") from exc
+
+
 class MockSyncRequest(BaseModel):
     since: date = date(2024, 1, 1)
     until: date = date(2025, 9, 1)
@@ -565,7 +575,7 @@ def mock_sync(ws: str, body: MockSyncRequest, svc: Services = Depends(services))
     batch_id = f"mock-{body.since}-{body.until}-{body.seed}"
     b = MockConnector(seed=body.seed).fetch(ws, since=body.since, until=body.until, import_batch_id=batch_id)
     res = ingest_records(svc.engine, ws, import_batch_id=batch_id, source=b.source, dataset_id="mock",
-                         products=b.products, reviews=b.reviews, embedder=svc.get("embedder"), tagger=svc.get("tagger"),
+                         products=b.products, reviews=b.reviews, embedder=svc.get("embedder"), tagger=svc.get("tagger"), translator=_translator(svc),
                          summary={"planted": b.notes["planted"]})
     return {**res, "reviews_generated": len(b.reviews), "products": len(b.products), "planted": b.notes["planted"]}
 
@@ -600,7 +610,7 @@ def judgeme_sync(ws: str, body: JudgeMeSyncRequest, svc: Services = Depends(serv
     counts = {k: b.notes[k] for k in ("received", "outside_dates", "not_published", "non_english")}
     counts["rejected_count"] = len(b.notes["rejected"])
     res = ingest_records(svc.engine, ws, import_batch_id=batch_id, source=b.source, dataset_id=connector.shop_domain,
-                         products=b.products, reviews=b.reviews, embedder=svc.get("embedder"), tagger=svc.get("tagger"),
+                         products=b.products, reviews=b.reviews, embedder=svc.get("embedder"), tagger=svc.get("tagger"), translator=_translator(svc),
                          summary={**counts, "since": since.isoformat(), "until": until.isoformat()})
     return {**res, **counts, "products": len(b.products), "rejected": b.notes["rejected"][:100]}
 
@@ -624,7 +634,7 @@ def import_csv(
         raise HTTPException(422, str(exc)) from exc
     res = ingest_records(
         svc.engine, ws, import_batch_id=batch_id, source="csv", dataset_id=file.filename,
-        products=parsed.products, reviews=parsed.reviews, embedder=svc.get("embedder"), tagger=svc.get("tagger"),
+        products=parsed.products, reviews=parsed.reviews, embedder=svc.get("embedder"), tagger=svc.get("tagger"), translator=_translator(svc),
         summary={"filename": file.filename, "column_map": parsed.column_map, "rejected": len(parsed.rejected)},
     )
     inserted, skipped, embedded, mentions = res["inserted"], res["skipped_existing"], res["embedded"], res["topic_mentions"]
@@ -634,6 +644,7 @@ def import_csv(
         "rejected_count": len(parsed.rejected), "products": len(parsed.products), "embedded": embedded,
         "topic_mentions": mentions, "column_map": parsed.column_map,
         "non_english": sum(r["language"] != "en" for r in parsed.reviews),
+        "translated": res["translated"], "not_analysed": res["not_analysed"],
     }
 
 
