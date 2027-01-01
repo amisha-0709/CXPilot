@@ -441,7 +441,7 @@ def action_get(action_id: str, ws: str = Depends(workspace), session: Session = 
         _row(e, "event_type", "from_status", "to_status", "actor", "notes", "created_at")
         for e in action_service.history(session, ws, action_id)
     ]
-    return {**_row(a, *ACTION_FIELDS), "allowed_next": sorted(action_service.ALLOWED_TRANSITIONS.get(a.status, ())),
+    return {**_row(a, *ACTION_FIELDS), "allowed_next": sorted(action_service.allowed_next(a)),
             "history": history, "evidence": _reviews(session, ws, a.evidence_review_ids)}
 
 
@@ -455,12 +455,12 @@ class ActionUpdate(BaseModel):
 
 @api.post("/actions/{action_id}")
 def action_update(action_id: str, body: ActionUpdate, ws: str = Depends(workspace), session: Session = Depends(db)) -> dict:
-    """Change status (validated, audited) and/or owner and due date. Approval of a proposed action
-    goes through its investigation's decision endpoint, so the graph records it."""
+    """Change status (validated, audited) and/or owner and due date. Approving or
+    rejecting a proposed action goes through its investigation's decision endpoint, so the graph records it."""
     try:
         a = action_service.get_action(session, ws, action_id)
-        if body.to_status in ("approved",) and a.status == "pending_approval" and a.investigation_id:
-            raise HTTPException(409, f"approve this action through investigation {a.investigation_id}")
+        if body.to_status and a.status == "pending_approval" and a.investigation_id:
+            raise HTTPException(409, f"approve or reject this action through investigation {a.investigation_id}")
         if body.suggested_owner is not None or body.due_date is not None:
             changes = []
             if body.suggested_owner is not None:

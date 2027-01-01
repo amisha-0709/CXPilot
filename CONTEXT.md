@@ -45,7 +45,7 @@ Written 27 December 2026, last checked 1 January 2027. For what works today, see
 | Other live connectors (Trustpilot etc.) | Not started |
 | Free public deployment | Live on Streamlit Community Cloud |
 
-There are 133 tests (`pytest`), all passing.
+There are 135 tests (`pytest`), all passing.
 
 ---
 
@@ -139,7 +139,7 @@ backend/
   api/
     main.py                      FastAPI app and all routes (see §11)
     services.py                  background-task wiring
-  tests/                         133 tests (see §13)
+  tests/                         135 tests (see §13)
 
 frontend/streamlit_app.py        7-page web app (calls the API only)
 frontend/assets/                 logo, icon and small CSS additions
@@ -532,6 +532,7 @@ start → plan → retrieve ─┬─(no relevant evidence)→ insufficient ─�
 ```
 pending_approval → approved | rejected
 approved → assigned → in_progress → resolved → reopened
+rejected → approved              (only way on from a rejection; no work without an approval)
 ```
 
 **LLM providers** (`backend/agents/llm.py`, `backend/config/settings.py`):
@@ -613,7 +614,7 @@ There are 7 pages. The app uses only the API.
 
 ---
 
-## 13. Tests (`backend/tests/`, 133 tests)
+## 13. Tests (`backend/tests/`, 135 tests)
 
 | File | Covers |
 |---|---|

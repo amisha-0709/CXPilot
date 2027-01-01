@@ -48,6 +48,8 @@ Limits:
 
 ## Action lifecycle
 `pending_approval → approved | rejected`, then `approved → assigned → in_progress → resolved → reopened`.
+A proposed action moves only through its investigation's decision. A rejected one can't be reopened: a person who changes their mind
+approves it on the Actions page (`rejected → approved`), and the audit trail shows who did.
 Every change goes through `services/actions.transition`, which rejects invalid moves and writes an audit event.
 
 ## Running it

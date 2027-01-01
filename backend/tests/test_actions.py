@@ -40,3 +40,14 @@ def test_unknown_action_and_other_workspace(db_session):
     _propose(db_session)
     with pytest.raises(KeyError):
         actions.get_action(db_session, "other_ws", "A1")
+
+
+def test_no_way_from_proposed_or_rejected_to_work_without_an_approval():
+    """Follow every allowed status change that is not an approval: none may reach work."""
+    for start in ("new", "pending_approval", "rejected"):
+        reached, todo = set(), [start]
+        while todo:
+            for nxt in actions.ALLOWED_TRANSITIONS[todo.pop()] - {"approved"} - reached:
+                reached.add(nxt)
+                todo.append(nxt)
+        assert not reached & {"assigned", "in_progress", "resolved", "reopened"}, (start, reached)

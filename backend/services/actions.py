@@ -13,6 +13,8 @@ from sqlalchemy.orm import Session
 
 from backend.database.models import Action, ActionEvent
 
+# Work (assigned, in progress, resolved, reopened) is only reachable through "approved". A rejected action
+# therefore cannot be reopened: a person who changes their mind approves it.
 ALLOWED_TRANSITIONS: dict[str, set[str]] = {
     "new": {"pending_approval", "rejected"},
     "pending_approval": {"approved", "rejected"},
@@ -20,13 +22,21 @@ ALLOWED_TRANSITIONS: dict[str, set[str]] = {
     "assigned": {"in_progress", "resolved"},
     "in_progress": {"resolved"},
     "resolved": {"reopened"},
-    "rejected": {"reopened"},
-    "reopened": {"pending_approval", "assigned", "in_progress"},
+    "rejected": {"approved"},
+    "reopened": {"assigned", "in_progress"},
 }
 
 
 class InvalidTransition(ValueError):
     pass
+
+
+def allowed_next(action: Action) -> set[str]:
+    """Statuses a person may set on the action itself. While it waits for approval, its investigation's
+    decision is the only way on, so that the two can never disagree."""
+    if action.status == "pending_approval" and action.investigation_id:
+        return set()
+    return ALLOWED_TRANSITIONS.get(action.status, set())
 
 
 def propose_action(session: Session, *, workspace_id: str, action_id: str, actor: str, **fields) -> Action:

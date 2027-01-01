@@ -46,8 +46,8 @@ It holds these rules, and each test was seen to fail when its rule was broken:
 - A rating outside 1 to 5 is refused, and importing again never adds or changes a stored review.
 - A brand never sees another brand's reviews, products, investigations or actions. Alerts and launch reports are not tried here.
 - An AI claim with an invented source or number is removed.
-- A proposed fix can't be set to approved, started or closed directly, and an investigation is decided only once. Known hole: rejecting
-  and reopening a fix gets around the decision, see `docs/STATUS.md`.
+- No fix is worked on without a person's approval: a proposed one only moves through its investigation's decision, made once, and a rejected
+  one only when a person approves it.
 - The public demo never asks for a store's token.
 
 What you add or fix gets its own step there, through the running program. The pages run without a browser, so look at a changed screen

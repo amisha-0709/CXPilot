@@ -194,8 +194,8 @@ def test_a_brand_never_sees_another_brands_reviews(app):
         assert {p["product_name"] for p in app.http.get(f"/workspaces/{ws}/products").json()} == {own}
 
 
-def test_ai_claims_are_checked_and_a_person_approves_the_fix_once(app):
-    ws = "/workspaces/brand-a"
+def _investigate(app, ws: str) -> tuple[str, dict]:
+    """Runs an investigation until it waits for a person; returns its path and details."""
     r = app.http.post(f"{ws}/investigations", json={"question": "Why does the battery die?"})
     assert r.status_code == 202, r.text
     inv = f"{ws}/investigations/{r.json()['investigation_id']}"
@@ -205,13 +205,20 @@ def test_ai_claims_are_checked_and_a_person_approves_the_fix_once(app):
             break
         time.sleep(0.25)
     assert detail["status"] == "awaiting_approval", detail
+    return inv, detail
+
+
+def test_ai_claims_are_checked_and_a_person_approves_the_fix_once(app):
+    ws = "/workspaces/brand-a"
+    inv, detail = _investigate(app, ws)
     # The invented source and the invented 73% are gone; the supported claim stays.
     assert [f["statement"] for f in detail["analysis"]["findings"]] == ["The battery dies early for a customer."]
 
     action = f"{ws}/actions/{detail['action_id']}"
-    for status in ("approved", "in_progress", "resolved"):
+    for status in ("approved", "rejected", "reopened", "assigned", "in_progress", "resolved"):
         assert app.http.post(action, json={"to_status": status, "actor": "someone"}).status_code == 409, status
-    assert app.http.get(action).json()["status"] == "pending_approval"
+    waiting = app.http.get(action).json()
+    assert waiting["status"] == "pending_approval" and waiting["allowed_next"] == []
     # Another brand sees neither the investigation nor the action, in a list or by its id.
     for kind, own in (("investigations", inv), ("actions", action)):
         assert len(app.http.get(f"{ws}/{kind}").json()) == 1
@@ -223,6 +230,26 @@ def test_ai_claims_are_checked_and_a_person_approves_the_fix_once(app):
     assert app.http.get(action).json()["status"] == "approved"
     assert app.http.post(f"{inv}/decision", json=decision).status_code == 409
     assert app.http.get(action).json()["status"] == "approved"
+
+
+def test_a_rejected_fix_cannot_be_worked_on_until_a_person_approves_it(app):
+    ws = "/workspaces/brand-c"
+    _import(app.http, "brand-c", CSV_A)
+    inv, detail = _investigate(app, ws)
+    action = f"{ws}/actions/{detail['action_id']}"
+    assert app.http.post(f"{inv}/decision", json={"decision": "reject", "reviewer": "lead"}).status_code == 200
+    for status in ("reopened", "pending_approval", "assigned", "in_progress", "resolved"):
+        assert app.http.post(action, json={"to_status": status, "actor": "someone"}).status_code == 409, status
+    rejected = app.http.get(action).json()
+    assert rejected["status"] == "rejected" and rejected["allowed_next"] == ["approved"]
+
+    r = app.http.post(action, json={"to_status": "approved", "actor": "head of product", "notes": "changed my mind"})
+    assert r.status_code == 200, r.text
+    last = r.json()["history"][-1]
+    assert (last["from_status"], last["to_status"], last["actor"]) == ("rejected", "approved", "head of product")
+    # Approved work can be finished and reopened as before.
+    for status in ("in_progress", "resolved", "reopened", "in_progress"):
+        assert app.http.post(action, json={"to_status": status, "actor": "qa"}).status_code == 200, status
 
 
 PAGES = ("overview", "alerts", "topics", "launches", "investigations", "actions", "import")
