@@ -60,7 +60,7 @@ def translate(texts: list[str]) -> list[str]:
     for i in range(0, len(texts), 16):
         batch = tok(texts[i : i + 16], return_tensors="pt", padding=True)
         with torch.inference_mode():
-            ids = model.generate(**batch, forced_bos_token_id=tok.get_lang_id("en"), num_beams=1, max_new_tokens=128)  # the card uses 4: slower, same result here
+            ids = model.generate(**batch, forced_bos_token_id=tok.get_lang_id("en"), num_beams=1, max_new_tokens=128)  # the card uses 4: slower, 81 found too, 1 false alarm
         out += [t.strip() for t in tok.batch_decode(ids, skip_special_tokens=True)]
     print(f"Translated {len(texts)} reviews, {(time.time() - started) / len(texts):.2f} seconds each")
     return out

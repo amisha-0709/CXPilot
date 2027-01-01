@@ -180,13 +180,13 @@ An experiment, not in the app. Run it with `python scripts/evaluate_hinglish.py 
   better Hindi check first, measured on other text than this set. On two outside Hinglish sets it picks 95% and 97%.
 - **False alarms:** none in the 20 reviews without a complaint. That is few, so the true share could be up to 16%. With the setting on the
   model's card (4 beams, slower) it also finds 81, with 1 false alarm. 250 real five-star reviews with an unknown language gained no false alarm,
-  but those are English, so they only show that English is left alone.
+  but they come from an English-language site, so they say little about Hinglish.
 - **Two other free models did worse:** hinglish-translator-0.6b and hinglish2english-qwen2.5-1.5b (both Apache 2.0) each reached 73%, with
   1 and 4 false alarms of 20. NLLB-200 was left out, because its licence forbids commercial use.
 - **It makes mistakes a customer would notice.** "Plug pighal gaya" (the plug melted) became "The plug has gone crazy." About 4 of the 81 hits
-  are luck: the topic is right, but the sentence is wrong. So a translation may be used to find the topic, but the original review must be
+  are luck, as one AI reviewer judged: the topic is right, but the sentence is wrong. So a translation may be used to find the topic, but the original review must be
   what people see and what counts as evidence.
 - **Cost:** 0.1 to 0.2 seconds a review on 2 to 4 processor cores, and 2.2 GB of extra memory, or 1.2 GB in half precision (fast only on newer
   processors). The free demo host has about 1 GB left (`docs/deployment.md`), so the demo could not run it as it is.
-- **Measured once by hand, not by the script:** the other two models, the five-star reviews, Spanish and German, the outside sets and the memory.
+- **Measured once by hand, not by the script:** the 4 beams, the other two models, the five-star reviews, Spanish and German, the outside sets and the memory.
 - **Not shown:** how it does on real Hinglish reviews. The set and the word list have the same AI author.
