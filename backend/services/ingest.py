@@ -3,12 +3,22 @@
 from __future__ import annotations
 
 from sqlalchemy import Engine, delete, func, select, update
+from sqlalchemy.orm import Session
 
 from backend.database.models import ReviewChunk, ReviewRecord
 from backend.database.session import session_scope
 from backend.ingestion.language_detection import is_hindi
 from backend.services import review_store
 from backend.services.topics import tag_reviews
+
+BATCH = 200  # saved one by one: when a long import stops, only the last one is lost
+
+
+def _analyse_batch(session: Session, workspace_id: str, embedder, tagger, translator, review_ids=None) -> tuple[int, int]:
+    """Embed and tag up to BATCH waiting reviews. Both in the caller's one transaction: a review that is embedded but not
+    tagged would count in every total, and its complaints would never be found."""
+    ids = review_store.embed_batch(session, workspace_id, embedder, size=BATCH, translator=translator, review_ids=review_ids)
+    return len(ids), tag_reviews(session, workspace_id, tagger, ids, embedder)
 
 
 def ingest_records(
@@ -36,12 +46,13 @@ def ingest_records(
         inserted, skipped = batch.rows_inserted, batch.rows_skipped_existing
     embedded = mentions = translated = not_analysed = 0
     ids = list(dict.fromkeys(r["review_id"] for r in reviews))
-    with session_scope(engine) as s:  # also after an import that stopped halfway: importing again finishes it
-        embedded = review_store.embed_missing(s, workspace_id, embedder, translator=translator)
-    if embedded:
-        for i in range(0, len(ids), 5000):
-            with session_scope(engine) as s:
-                mentions += tag_reviews(s, workspace_id, tagger, ids[i : i + 5000], embedder)
+    # Everything that waits in the workspace, so also what an import that stopped halfway left behind.
+    while True:
+        with session_scope(engine) as s:
+            n, found = _analyse_batch(s, workspace_id, embedder, tagger, translator)
+        if not n:
+            break
+        embedded, mentions = embedded + n, mentions + found
     with session_scope(engine) as s:
         for i in range(0, len(ids), 5000):
             t, n = s.execute(
@@ -53,7 +64,7 @@ def ingest_records(
             "embedded": embedded, "topic_mentions": mentions, "translated": translated, "not_analysed": not_analysed}
 
 
-def translate_stored(engine: Engine, workspace_id: str, *, embedder, tagger, translator, batch_size: int = 200) -> int:
+def translate_stored(engine: Engine, workspace_id: str, *, embedder, tagger, translator) -> int:
     """Hindi reviews that were stored before translation was switched on: cut, translate, embed and tag them again.
     Each batch is saved as a whole, so it can be stopped and started again. Returns how many were translated."""
     with session_scope(engine) as s:
@@ -64,13 +75,12 @@ def translate_stored(engine: Engine, workspace_id: str, *, embedder, tagger, tra
         ).all()
     ids = [r.review_id for r in rows if is_hindi(r.review_text_clean, r.language)]
     done = 0
-    for i in range(0, len(ids), batch_size):
-        batch = ids[i : i + batch_size]
+    for i in range(0, len(ids), BATCH):
+        batch = ids[i : i + BATCH]
         with session_scope(engine) as s:
             mine = lambda model: (model.workspace_id == workspace_id, model.review_id.in_(batch))  # noqa: E731
             s.execute(delete(ReviewChunk).where(*mine(ReviewChunk)))  # their topic mentions go with them
             s.execute(update(ReviewRecord).where(*mine(ReviewRecord)).values(embedded_at=None))
-            review_store.embed_missing(s, workspace_id, embedder, translator=translator)
-            tag_reviews(s, workspace_id, tagger, batch, embedder)
+            _analyse_batch(s, workspace_id, embedder, tagger, translator, review_ids=batch)
             done += s.scalar(select(func.count()).where(*mine(ReviewRecord), ReviewRecord.translated_by.is_not(None))) or 0
     return done

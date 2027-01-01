@@ -51,13 +51,13 @@ def show(out) -> None:
     st = s.get("stats") or {}
     if st:
         print(
-            f"scope: {st['reviews_in_scope']} English reviews, {st['products_in_scope']} products, "
+            f"scope: {st['reviews_in_scope']} analysed reviews, {st['products_in_scope']} products, "
             f"{st['date_first']} → {st['date_last']}, avg {st['average_rating']}★, "
             f"1-3★ share {st['negative_share']}"
         )
         if base := st.get("baseline"):
             print(
-                f"baseline: {base['reviews_in_scope']} English reviews, {base['products_in_scope']} products, "
+                f"baseline: {base['reviews_in_scope']} analysed reviews, {base['products_in_scope']} products, "
                 f"{base['date_first']} → {base['date_last']}, avg {base['average_rating']}★, "
                 f"1-3★ share {base['negative_share']}"
             )

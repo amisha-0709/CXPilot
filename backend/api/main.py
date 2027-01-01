@@ -11,6 +11,7 @@ client polls GET until the status is ``awaiting_approval`` or final.
 from __future__ import annotations
 
 import hmac
+import logging
 import uuid
 from contextlib import asynccontextmanager
 from datetime import date, datetime, timezone
@@ -556,7 +557,8 @@ def _translator(svc: Services):
     """Loaded before anything is stored, so a failed start leaves no half-finished import."""
     try:
         return svc.get("translator")
-    except (ImportError, OSError, ValueError) as exc:
+    except Exception as exc:  # not installed, no download, damaged file, too little memory
+        logging.getLogger(__name__).exception("the translation model could not be loaded")
         raise HTTPException(503, "Nothing was imported: TRANSLATE_HINDI is on, but the translation model could not be loaded. "
                                  "See \"Hindi reviews\" in docs/deployment.md, or turn the setting off.") from exc
 

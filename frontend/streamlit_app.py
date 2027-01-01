@@ -714,8 +714,9 @@ def language_note(out: dict) -> None:
     if out.get("translated"):
         st.caption(f"Reviews in Hindi, or Hindi mixed with English: {out['translated']}. A machine translated them to find their complaints. "
                    "You always see the customer's own words.")
-    if out.get("not_analysed"):
-        st.warning(f"**Not analysed: {out['not_analysed']}.** These reviews are stored, but they are in a language CXPilot can't read "
+    missed = out.get("not_analysed", out.get("non_english"))  # the second is what an older API sends
+    if missed:
+        st.warning(f"**Not analysed: {missed}.** These reviews are stored, but they are in a language CXPilot can't read "
                    "or too short to tell. Their complaints are not in any number or alert.")
 
 

@@ -174,23 +174,26 @@ Translated reviews count in the totals too, so the rates stay right. The transla
 |---|---|
 | Without translation | 7% |
 | **Translated, as the app does it** | **81%** (95% interval 72% to 87%) |
-| The same in chat spelling ("nhi", "bhot", "h"; `--chat-spelling`) | **76%** (67% to 83%) |
+| The same in chat spelling ("nhi", "bhot", "h"; `--chat-spelling`) | **75%** (66% to 82%) |
 | The English twins, about the most translation can reach | 90% |
 
 Run it with `python scripts/evaluate_hinglish.py --translate`.
 
-- **Which reviews are translated.** Only Hindi, because the translator garbles other languages. `is_hindi` needs one clearly Hindi word, or two
-  that other languages share ("hai" is Italian, "ne" French). Its words were chosen on one half of the outside texts and measured on the other:
+- **Which reviews are translated.** Only Hindi, because the translator garbles other languages and even English ("does not toot" became
+  "doesn't break"). `is_hindi` needs one clearly Hindi word, or two that are also brands or words of another language ("Mila", "garam",
+  "hai"). When Lingua is sure of another language, it needs two clear ones.
 
-  | | Taken for Hindi |
+  | Measured once by hand | Taken for Hindi |
   |---|---|
-  | This set / the same in chat spelling | 119 and 112 of 120 |
-  | [PHINC](https://huggingface.co/datasets/LingoIITGN/PHINC) tweets, half of 13,738 (some are plain English) | 83% |
-  | [COMI-LINGUA](https://huggingface.co/datasets/LingoIITGN/COMI-LINGUA), mixed text in English letters (2,476) / in Hindi letters (500) | 99% / 100% |
-  | English reviews (42,549) | 5 |
+  | This set / the same in chat spelling | 117 and 110 of 120 |
+  | [PHINC](https://huggingface.co/datasets/LingoIITGN/PHINC) tweets, 7,020 (some are plain English) | 82% |
+  | [COMI-LINGUA](https://huggingface.co/datasets/LingoIITGN/COMI-LINGUA), mixed text in English letters (2,476) / in Hindi letters (500) | 96% / 100% |
+  | English reviews: electronics and appliances (42,549) / home, beauty, food, toys and baby products (28,046) | 1 / 1 |
   | Spanish, French and German reviews (7,467) | 0 |
+  | Other languages, 500 texts each, not reviews | Urdu 16, Vietnamese 13, Swahili 7, Italian 3, the other 15 none |
 
-  Other languages in Hindi letters, such as Marathi, are taken for Hindi. Italian, Portuguese and Dutch reviews were not measured.
+  The words were chosen on the other half of each of these sets. Electronics and appliances were also looked at while choosing, so their number
+  is a little too good. Other languages in Hindi letters, such as Marathi, are taken for Hindi.
 - **False alarms:** none in the 20 reviews without a complaint. That is few, so the true share could be up to 16%. With the setting on the
   model's card (4 beams, slower) it also finds 81, with 1 false alarm.
 - **Two other free models did worse:** hinglish-translator-0.6b and hinglish2english-qwen2.5-1.5b (both Apache 2.0) each reached 73%, with

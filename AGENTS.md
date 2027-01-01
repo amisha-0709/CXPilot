@@ -34,6 +34,7 @@ Set up as in `README.md`, steps 1 to 5.
 **Traps**
 - The first run downloads language models from Hugging Face. Without them, two tests of the topic model skip: say so.
 - The web app only talks to the API, never to the database. A new database column needs an Alembic migration.
+- A list of words that decides a review's language must be tried on several product categories: "Mila" and "Tera" are brands, "garam" is a spice mix.
 - `.env` must not change test results: `backend/tests/conftest.py` switches it off.
 
 ## Check your work

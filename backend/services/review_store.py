@@ -98,67 +98,77 @@ def load_batch(
     return batch
 
 
-def embed_missing(
-    session: Session, workspace_id: str, embedder: Embedder, *, batch_size: int = 500, limit: int | None = None,
-    translator: Translator | None = None,
-) -> int:
-    """Chunk and embed reviews in a workspace that have not been embedded yet. With a ``translator``, Hindi passages are
-    translated first and embedded in English; the stored passage keeps the customer's words.
+def embed_batch(
+    session: Session, workspace_id: str, embedder: Embedder, *, size: int = 500, translator: Translator | None = None,
+    review_ids: Sequence[str] | None = None,
+) -> list[str]:
+    """Cut and embed up to ``size`` reviews that have not been embedded yet; returns their ids. With a ``translator``,
+    Hindi passages are translated first and embedded in English; the stored passage keeps the customer's words."""
+    query = (
+        select(ReviewRecord.review_id, ReviewRecord.review_title, ReviewRecord.review_text_clean, ReviewRecord.language)
+        .where(ReviewRecord.workspace_id == workspace_id, ReviewRecord.embedded_at.is_(None))
+        .order_by(ReviewRecord.review_id)
+        .limit(size)
+    )
+    if review_ids is not None:
+        query = query.where(ReviewRecord.review_id.in_(list(review_ids)))
+    rows = session.execute(query).all()
+    if not rows:
+        return []
+    chunks = [(r.review_id, c) for r in rows for c in chunk_review(r.review_title, r.review_text_clean)]
+    english: dict[tuple[str, int], str] = {}
+    if translator:
+        hindi_reviews = {r.review_id for r in rows if is_hindi(r.review_text_clean, r.language)}
+        todo = [(rid, c) for rid, c in chunks if rid in hindi_reviews]
+        for (rid, c), text_en in zip(todo, translator.translate([c.text for _, c in todo]) if todo else []):
+            if text_en.strip():
+                english[rid, c.chunk_index] = text_en.strip()
+    vectors = embedder.embed([english.get((rid, c.chunk_index), c.text) for rid, c in chunks]) if chunks else []
+    if chunks:
+        session.execute(
+            insert(ReviewChunk)
+            .values(
+                [
+                    {
+                        "workspace_id": workspace_id,
+                        "review_id": rid,
+                        "chunk_index": c.chunk_index,
+                        "kind": c.kind,
+                        "text": c.text,
+                        "text_en": english.get((rid, c.chunk_index)),
+                        "start_char": c.start_char,
+                        "end_char": c.end_char,
+                        "embedding": vec,
+                        "embedding_model": embedder.model_name,
+                    }
+                    for (rid, c), vec in zip(chunks, vectors)
+                ]
+            )
+            .on_conflict_do_nothing()
+        )
+    now = datetime.now(timezone.utc)
+    translated = {rid for rid, _ in english}
+    # ORM bulk UPDATE by primary key (workspace_id, review_id).
+    session.execute(
+        update(ReviewRecord),
+        [{"workspace_id": workspace_id, "review_id": r.review_id, "embedded_at": now,
+          "translated_by": translator.name if r.review_id in translated else None} for r in rows],
+    )
+    session.flush()
+    return [r.review_id for r in rows]
 
-    Returns the number of reviews processed.
-    """
+
+def embed_missing(
+    session: Session, workspace_id: str, embedder: Embedder, *, batch_size: int = 500, limit: int | None = None
+) -> int:
+    """Embed every review that has not been embedded yet, or up to ``limit``. It does not find topics: an import uses
+    ``embed_batch`` and tags each batch in the same transaction. Returns the number of reviews processed."""
     done = 0
     while limit is None or done < limit:
-        take = batch_size if limit is None else min(batch_size, limit - done)
-        rows = session.execute(
-            select(ReviewRecord.review_id, ReviewRecord.review_title, ReviewRecord.review_text_clean, ReviewRecord.language)
-            .where(ReviewRecord.workspace_id == workspace_id, ReviewRecord.embedded_at.is_(None))
-            .order_by(ReviewRecord.review_id)
-            .limit(take)
-        ).all()
-        if not rows:
+        n = len(embed_batch(session, workspace_id, embedder, size=batch_size if limit is None else min(batch_size, limit - done)))
+        if not n:
             break
-        chunks = [(r.review_id, c) for r in rows for c in chunk_review(r.review_title, r.review_text_clean)]
-        english: dict[tuple[str, int], str] = {}
-        if translator:
-            hindi_reviews = {r.review_id for r in rows if is_hindi(r.review_text_clean, r.language)}
-            todo = [(rid, c) for rid, c in chunks if rid in hindi_reviews]
-            for (rid, c), text_en in zip(todo, translator.translate([c.text for _, c in todo]) if todo else []):
-                if text_en.strip():
-                    english[rid, c.chunk_index] = text_en.strip()
-        vectors = embedder.embed([english.get((rid, c.chunk_index), c.text) for rid, c in chunks]) if chunks else []
-        if chunks:
-            session.execute(
-                insert(ReviewChunk)
-                .values(
-                    [
-                        {
-                            "workspace_id": workspace_id,
-                            "review_id": rid,
-                            "chunk_index": c.chunk_index,
-                            "kind": c.kind,
-                            "text": c.text,
-                            "text_en": english.get((rid, c.chunk_index)),
-                            "start_char": c.start_char,
-                            "end_char": c.end_char,
-                            "embedding": vec,
-                            "embedding_model": embedder.model_name,
-                        }
-                        for (rid, c), vec in zip(chunks, vectors)
-                    ]
-                )
-                .on_conflict_do_nothing()
-            )
-        now = datetime.now(timezone.utc)
-        translated = {rid for rid, _ in english}
-        # ORM bulk UPDATE by primary key (workspace_id, review_id).
-        session.execute(
-            update(ReviewRecord),
-            [{"workspace_id": workspace_id, "review_id": r.review_id, "embedded_at": now,
-              "translated_by": translator.name if r.review_id in translated else None} for r in rows],
-        )
-        session.flush()
-        done += len(rows)
+        done += n
     return done
 
 

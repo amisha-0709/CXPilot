@@ -53,7 +53,7 @@ def cmd_summary(args) -> None:
     if not rows:
         print("no tagged reviews in scope (run `topics.py tag` first?)")
         return
-    print(f"{rows[0].total_reviews:,} English reviews in scope\n")
+    print(f"{rows[0].total_reviews:,} analysed reviews in scope\n")
     print(f"{'topic':40s} {'reviews':>8s} {'share':>7s}")
     for r in rows:
         print(f"{TOPIC_BY_KEY[r.topic].label:40s} {r.reviews:8,d} {r.rate:7.1%}")

@@ -83,7 +83,8 @@ Off by default, also on the public demo, whose host has too little memory. To an
 3. Set `TRANSLATE_HINDI=true` and restart the API. The first import downloads the model (1.9 GB).
 4. For reviews that are already stored, run `python scripts/translate_reviews.py --workspace-id NAME`, then check for alerts again.
 
-If the model can't be loaded, an import stops with an error before anything is stored. Numbers and limits: `docs/topics_and_alerts.md`.
+If the model can't be loaded, an import stops with an error before anything is stored. If a long import stops halfway, import the file
+again: it goes on where it stopped. Numbers and limits: `docs/topics_and_alerts.md`.
 
 ## Verification
 **Streamlit Cloud setup.** Checked in a `python:3.12-slim` container running as a non-root user, with the cloud

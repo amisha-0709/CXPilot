@@ -54,40 +54,44 @@ ENGLISH_WORDS = frozenset(
     """.split()
 )
 # Hindi is often written in English letters, mixed with English words ("Hinglish"). CLEAR: one of these is enough to call
-# a text Hindi. Common words of mixed Hindi-English text, in the spellings people type, that (almost) never occur in
-# 85,000 English reviews or in Spanish, French and German ones, plus usual complaint words. Names and places are left out.
+# a text Hindi, if Lingua does not take it for another language. Common words of mixed Hindi-English text, in the
+# spellings people type, plus usual complaint words. How they were chosen and measured: docs/topics_and_alerts.md.
 CLEAR_HINDI_WORDS = frozenset(
     """
-    aage aaj aana aane aap aapka aapke aapki aapko aapne aata aate aati aaya aaye aayi abhi accha acche acchi achcha
-    achchha achchi achha achhe achhi achi agar agr aisa aisi alag apke apki apko apna apne apni asli aur awaaz awaz
-    baad baaki baar baare baat badi bahar bahot bahut bakwaas bakwas banaya banaye barbaad barbad bekaar bekar bhai
-    bhej bheja bhejo bhi bhohot bhot bht bhut bilkul bohat bohot bura buri chahie chahiye chaiye chal chala chalo
-    chalta chalte chalti chalu cheez chiz chuka dekh dekha dekhi dekhna dekhne dekho dekhte dena dene deta dete deti
-    dikha dikhta dikkat diya diye dobara ekdum faltu galat ganda gandi garam gaya gaye gayee gayi ghante ghar ghatiya
-    ghr gya gye gyi haath hain hamara hamare hamesha hath hmare hmesha hoga hogaya hogayi hoge hogi hogya hona hone
-    hoon hota hote hoti hua huva huwa isiliye iska iske iski isko isliye isme isne isse itna itne itni jaana jaata
-    jaati jagah jaisa jaise jaldi jata jate jati jayega jyaada jyada kaafi kaam kabhi kafi kaha kahan kaisa kaise
-    karega karke karna karne karni karta karti karwa kbhi kehte kharaab kharab khareed kharid kharida kharidna khatam
-    khrab khud kisi kitna kitne kiya krke krna krne krta krte krti kuch kuchh kya kyon kyonki kyu kyun kyunki laga
-    lagi lagta lagte lagti lekin lgta liya liye mahina mahine matlab mehenga mehnga mila milega mili milta milti mje
-    muje mujhe mujhko mujhse naa naahi nahi nahin nakli naya nehi nhi nikal nikla paani paas pahle paisa paise pakka
-    pani pehle pehli phir poora poori raha rahe rahi rakha rehta rha rhi saare saari saath sabhi sabse sahi sakta
-    sakte sakti samajh samay sasta sath shayad shuru sirf skta skte tabhi tarah tera teri theek thik thoda thodi toot
-    tujhe tuti uska uske uski usko usme usne usse wahi waise wala wali wapas wapis warna yaar yaha yahan yahi yeh
-    zaroor zyada
+    aage aaj aana aane aapka aapke aapki aapko aapne aata aate aati aaya aaye aayi abhi accha acche acchi achcha
+    achchha achchi achha achhe achhi achi agr aisa aisi alag apke apki apko apna apne apni aur awaaz awaz baad baaki
+    baar baare badi bahot bahut bakwaas bakwas banaya banaye barbaad barbad bekaar bekar bhai bhej bheja bhejo bhi
+    bhohot bhot bht bhut bilkul bohat bohot chahie chahiye chaiye chal chala chalo chalta chalte chalti chalu chiz
+    chuka dekh dekha dekhi dekhna dekhne dekho dekhte deta dete deti dikha dikhta dobara ekdum faltu galat gandi gayee
+    gayi ghante ghar ghatiya ghr gya gye gyi haath hamara hamare hamesha hmare hmesha hoga hogaya hogayi hogi hogya
+    hona hote hoti huva huwa isiliye iska iske iski isko isliye isne isse itna itne itni jaana jaata jaati jagah jaisa
+    jaise jaldi jata jate jayega jyaada jyada kaafi kaam kabhi kafi kaha kahan kaisa kaise karega karke karni karti
+    karwa kbhi kehte kharaab kharab khareed kharid kharida kharidna khatam khrab khud kisi kitna kitne kiya krke krna
+    krne krta krte krti kuch kuchh kya kyon kyonki kyu kyun kyunki lagta lagte lagti lekin lgta liya liye mahina
+    mahine matlab mehenga mehnga milega milta milti mje muje mujhe mujhko mujhse naahi nahi nahin nakli nehi nhi nikal
+    nikla paani paas pahle paisa paise pakka pehle pehli phir poora poori raha rahe rahi rakha rehta rha rhi saare
+    saari saath sabhi sabse sakte samajh samay shayad shuru sirf skta skte tabhi tarah theek thik thoda thodi tujhe
+    uska uske uski usko usme usne usse wahi waise wapas wapis yaar yaha yahan yahi zaroor zyada
     """.split()
 )
-# These are Hindi too, but also words or names in other languages ("hai" is Italian, "mein" German, "ne" French), in
-# English reviews ("iPhone SE", "double DIN") or in product names. One alone proves nothing.
+# These are Hindi too, but also words of another language ("hai" and "mila" are Italian, "mein" German, "ne" French), of
+# English reviews ("iPhone SE", "garam masala", "toot") or names of brands ("Mila", "Tera"). One alone proves nothing.
 SHARED_HINDI_WORDS = frozenset(
     """
-    acha aise aj baje bada bana din dino dono ek gai haan hai han hein hu hui hun ise iss jab jo ka kab kal kam kar karo karte ke
-    ki kare koi rhe ko kr kro lena mai maine mei mein mera mere meri nai ne pasand pata pe pura puri saal sab tak tha thi
-    toh tum tuta unka vapas wale wo woh voh yaad yah ye h
+    aap acha agar aise aj asli baat bada bahar baje bana bura buri cheez dena dene dikkat din dino diya diye dono ek
+    gai ganda garam gaya gaye h haan hai hain han hath hein hoge hone hoon hota hu hua hui hun ise isme iss jab jati
+    jo ka kab kal kam kar kare karna karne karo karta karte ke ki ko koi kr kro laga lagi lena mai maine mei mein mera
+    mere meri mila mili naa nai naya ne pani pasand pata pe pura puri rhe saal sab sahi sakta sakti sasta sath tak
+    tera teri tha thi toh toot tum tuta tuti unka vapas voh wala wale wali warna wo woh yaad yah ye yeh
     """.split()
 )
-# One of these in a short text: do not guess English. Without the ones that turn up in short English texts ("single DIN", "107 H").
-_NOT_ENGLISH = (CLEAR_HINDI_WORDS | SHARED_HINDI_WORDS) - {"h", "aj", "pe", "din", "dino", "kr", "lena"}
+# One of these in a short text: do not guess English. Without the shared ones that turn up in short English texts.
+_NOT_ENGLISH = (CLEAR_HINDI_WORDS | SHARED_HINDI_WORDS) - frozenset(
+    """
+    aise aj asli baat baje cheez dena dene din dino diye dono gai garam h hath hoge iss jati kr kro lagi lena maine
+    mila mili naa nai pani pe pura puri rhe sakti tera teri wale warna
+    """.split()
+)
 _CHAT_HAI = re.compile(r"(?<![\d\W]\s)(?<!\d)\bh\b")  # "acchi h" is "acchi hai"; "107 H" and "2 h" are not
 _DEVANAGARI = re.compile(r"[\u0904-\u0939\u0958-\u0961]")
 _WORD = re.compile(r"[^\W\d_]+(?:'[^\W\d_]+)*")
@@ -120,11 +124,14 @@ def is_hindi(text: str, language: str) -> bool:
     if len(_DEVANAGARI.findall(text)) >= 3:
         return True
     words = _words(text)
-    if words & CLEAR_HINDI_WORDS:
-        return True
     if not _CHAT_HAI.search(text):
         words.discard("h")
-    return language in (UNDETERMINED, "en") and ("hai" in words or len(words & SHARED_HINDI_WORDS) >= 2)
+    clear, shared = len(words & CLEAR_HINDI_WORDS), len(words & SHARED_HINDI_WORDS)
+    if language == UNDETERMINED:
+        return clear >= 1 or shared >= 2 or "hai" in words
+    if language == "en":
+        return clear >= 1 or shared >= 2
+    return clear >= 2  # Lingua is sure of another language, so it takes more to believe Hindi
 
 
 def _is_short_english(text: str, values) -> bool:
