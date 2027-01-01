@@ -67,8 +67,8 @@ guess. A Hindi word written in English letters switches this off. Share of texts
 Under 12 letters, 42 of 118 low-star reviews now count ("Did not fit"); one- and two-word ones without a clear English word ("Junk", "Poor
 quality") are still `und`.
 
-The Hindi word list cannot be complete: "Delivery late thi" is labelled English, "Product ekdum ghatiya" is not. And the last two rows show an
-older weakness this does not fix: text that mixes Hindi and English is often labelled English. The label is set at import, so reviews stored
+The Hindi word list cannot be complete, so single short Hindi reviews can still slip through. And the last two rows show an older weakness this
+does not fix: text that mixes Hindi and English is often labelled English, because Lingua is sure of it ("Delivery late thi": 0.91). The label is set at import, so reviews stored
 before this change keep the old one.
 
 ### Known limitations

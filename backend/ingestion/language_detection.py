@@ -55,19 +55,20 @@ ENGLISH_WORDS = frozenset(
 )
 # Hindi is often written in English letters, mixed with English words. One of these means: do not guess English.
 # Picked from common words in mixed Hindi-English text that (almost) never occur in 57,000 English reviews, plus usual
-# complaint words ("kharab", "bekar"). Hindi words that are also English ("main", "hum", "par", "are") are left out.
+# complaint words ("kharab", "bekar"). Hindi words that are English ("main", "hum", "par", "are")
+# or stand in product names ("iPhone SE", "double DIN", the brands Mila and Pura) are left out.
 HINDI_WORDS = frozenset(
     """
-    hai hain hein hoon hun hu tha thi kya nahi nahin nhi mujhe muje mera meri mere ka ki ke ko se ne aur ye yeh
-    wo woh voh bhi bahut bohot kar karna karo kuch aap ek toh liye wala wali raha rahi gaya gayi accha acha
-    acchi haan han koi sab apna apne jo kab kaise kyun kyu abhi phir iska uska isme mein kare kiya karne mai
-    baare aaj tak lagta laga lekin yaad yah kal tum jab karta karti karte mei dekha kitna agar hoga hone chahiye
-    tarah ise paas saath sath rahe diya uske kaafi kafi pata hota thoda sakta sakte pehle pahle baad kaam kabhi
-    hua hui huva din jyada zyada itna mila milta baar bilkul achha achchha achi naya kam sirf bana liya gaye
-    mahine saal hamesha kyunki kyonki bada bahar bura buri sahi thik theek bhai bohat chal chala chalta chalti
-    karke iske isse usse unka sabse kharab kharaab khrab bekar bekaar bakwas jaldi khatam paisa paise gya gyi
-    ghatiya kharid kharida kharidna toot tuta tuti dikkat ekdum wapas vapas barbad faltu ganda gandi mehnga
-    mehenga sasta nakli pura poora pasand matlab samay
+    hai hain hein hoon hun hu tha thi kya nahi nahin nhi mujhe muje mera meri mere ka ki ke ko ne aur ye yeh wo
+    woh voh bhi bahut bohot kar karna karo kuch aap ek toh liye wala wali raha rahi gaya gayi accha acha acchi
+    haan han koi sab apna apne jo kab kaise kyun kyu abhi phir iska uska isme mein kare kiya karne mai baare aaj
+    tak lagta laga lekin yaad yah kal tum jab karta karti karte mei dekha kitna agar hoga hone chahiye tarah ise
+    paas saath sath rahe diya uske kaafi kafi pata hota thoda sakta sakte pehle pahle baad kaam kabhi hua hui
+    huva jyada zyada itna milta baar bilkul achha achchha achi naya kam sirf bana liya gaye mahine saal hamesha
+    kyunki kyonki bada bahar bura buri sahi thik theek bhai bohat chal chala chalta chalti karke iske isse usse
+    unka sabse kharab kharaab khrab bekar bekaar bakwas jaldi khatam paisa paise gya gyi ghatiya kharid kharida
+    kharidna toot tuta tuti dikkat ekdum wapas vapas barbad faltu ganda gandi mehnga mehenga sasta nakli poora
+    pasand matlab samay
     """.split()
 )
 _WORD = re.compile(r"[^\W\d_]+(?:'[^\W\d_]+)*")

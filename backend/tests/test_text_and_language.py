@@ -26,7 +26,8 @@ def test_short_text_without_evidence_is_undetermined_not_misclassified():
 
 def test_short_english_complaints_count_as_english():
     texts = ["Does not fit my phone.", "Did not fit my blender", "Stopped working after a week.", "This filter leaks!",
-             "It doesn\u2019t fit", "Did not fit", "Doesn't work"]
+             "It doesn\u2019t fit", "Did not fit", "Doesn't work", "Doesn't fit iPhone SE",
+             "Does not fit single DIN"]
     assert _languages(texts) == dict.fromkeys(texts, "en")
     assert all(r.confidence is not None for r in detect_languages(texts))
 
