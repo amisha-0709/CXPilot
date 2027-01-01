@@ -456,12 +456,13 @@ def build_graph(deps: InvestigationDeps, checkpointer=None):
         ws = state["workspace_id"]
         with session_scope(deps.engine) as s:
             action = actions.get_action(s, ws, state["action_id"])
-            if action.status == "pending_approval":  # idempotent on re-run
+            target = "approved" if d.decision == "approve" else "rejected"
+            if action.status != target:  # idempotent on re-run
                 actions.transition(
                     s,
                     ws,
                     state["action_id"],
-                    "approved" if d.decision == "approve" else "rejected",
+                    target,
                     actor=d.reviewer,
                     notes=d.notes,
                     event_type=d.decision + "d",

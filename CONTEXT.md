@@ -45,7 +45,7 @@ Written 27 December 2026, last checked 1 January 2027. For what works today, see
 | Other live connectors (Trustpilot etc.) | Not started |
 | Free public deployment | Live on Streamlit Community Cloud |
 
-There are 135 tests (`pytest`), all passing.
+There are 136 tests (`pytest`), all passing.
 
 ---
 
@@ -139,7 +139,7 @@ backend/
   api/
     main.py                      FastAPI app and all routes (see §11)
     services.py                  background-task wiring
-  tests/                         135 tests (see §13)
+  tests/                         136 tests (see §13)
 
 frontend/streamlit_app.py        7-page web app (calls the API only)
 frontend/assets/                 logo, icon and small CSS additions
@@ -518,7 +518,7 @@ start → plan → retrieve ─┬─(no relevant evidence)→ insufficient ─�
 **Guarantees** (all tested):
 - **No fabricated evidence:** citations map back to real review ids.
 - **No unsupported numbers:** the verifier removes them.
-- **Human approval only:** approval happens through `Command(resume=…)` with a named reviewer. The action endpoint refuses that transition with a 409.
+- **Human approval only:** approval happens through `Command(resume=…)` with a named reviewer. While it waits, the action endpoint refuses every status change with a 409. After a rejection, a named person can still approve the action itself.
 - **Prompt-injection hardening:** review text sits in a delimited "untrusted" block, the model has no tools, and outputs are schema-validated.
 - **Resumable:** the run can be resumed from another process later, and the LLM is not called again on resume.
 - **Workspace isolation:** the thread id includes the workspace.
@@ -532,7 +532,7 @@ start → plan → retrieve ─┬─(no relevant evidence)→ insufficient ─�
 ```
 pending_approval → approved | rejected
 approved → assigned → in_progress → resolved → reopened
-rejected → approved              (only way on from a rejection; no work without an approval)
+rejected → approved              (only way on from a rejection; no work without a logged approval)
 ```
 
 **LLM providers** (`backend/agents/llm.py`, `backend/config/settings.py`):
@@ -580,7 +580,7 @@ Each `-A1` id is that investigation's proposed action.
 | `POST /alerts/{id}/investigate` | Start an investigation (202) |
 | `POST /investigations` | Start an investigation (202, runs in the background) |
 | `GET /investigations`, `GET /investigations/{id}` | List; poll until done |
-| `POST /investigations/{id}/decision` | Approve or reject the proposed action (the only way to approve) |
+| `POST /investigations/{id}/decision` | Approve or reject the proposed action (the only way while it waits) |
 | `GET /actions?status=&overdue=true`, `GET /actions/{id}` | Tracker; detail with history and allowed next statuses |
 | `POST /actions/{id}` | Change status, owner or due date (409 on invalid moves) |
 | `GET /actions/overdue-report` | For n8n: reminder or escalation level and whether to notify |
@@ -614,7 +614,7 @@ There are 7 pages. The app uses only the API.
 
 ---
 
-## 13. Tests (`backend/tests/`, 135 tests)
+## 13. Tests (`backend/tests/`, 136 tests)
 
 | File | Covers |
 |---|---|

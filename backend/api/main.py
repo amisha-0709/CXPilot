@@ -441,7 +441,7 @@ def action_get(action_id: str, ws: str = Depends(workspace), session: Session = 
         _row(e, "event_type", "from_status", "to_status", "actor", "notes", "created_at")
         for e in action_service.history(session, ws, action_id)
     ]
-    return {**_row(a, *ACTION_FIELDS), "allowed_next": sorted(action_service.allowed_next(a)),
+    return {**_row(a, *ACTION_FIELDS), "allowed_next": sorted(action_service.allowed_next(session, a)),
             "history": history, "evidence": _reviews(session, ws, a.evidence_review_ids)}
 
 
@@ -459,7 +459,7 @@ def action_update(action_id: str, body: ActionUpdate, ws: str = Depends(workspac
     rejecting a proposed action goes through its investigation's decision endpoint, so the graph records it."""
     try:
         a = action_service.get_action(session, ws, action_id)
-        if body.to_status and a.status == "pending_approval" and a.investigation_id:
+        if body.to_status and action_service.waits_for_investigation(session, a):
             raise HTTPException(409, f"approve or reject this action through investigation {a.investigation_id}")
         if body.suggested_owner is not None or body.due_date is not None:
             changes = []

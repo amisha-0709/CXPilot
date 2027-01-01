@@ -11,10 +11,11 @@ from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
-from backend.database.models import Action, ActionEvent
+from backend.database.models import Action, ActionEvent, Investigation
 
-# Work (assigned, in progress, resolved, reopened) is only reachable through "approved". A rejected action
-# therefore cannot be reopened: a person who changes their mind approves it.
+# Work is only reachable through "approved". A rejected action therefore cannot be reopened: a person who
+# changes their mind approves it.
+WORK = {"assigned", "in_progress", "resolved", "reopened"}
 ALLOWED_TRANSITIONS: dict[str, set[str]] = {
     "new": {"pending_approval", "rejected"},
     "pending_approval": {"approved", "rejected"},
@@ -31,12 +32,34 @@ class InvalidTransition(ValueError):
     pass
 
 
-def allowed_next(action: Action) -> set[str]:
-    """Statuses a person may set on the action itself. While it waits for approval, its investigation's
-    decision is the only way on, so that the two can never disagree."""
-    if action.status == "pending_approval" and action.investigation_id:
-        return set()
+def _approved(session: Session, action: Action) -> bool:
+    """Whether the last decision in the audit trail is an approval."""
+    last = session.scalar(
+        select(ActionEvent.to_status)
+        .where(ActionEvent.workspace_id == action.workspace_id, ActionEvent.action_id == action.action_id,
+               ActionEvent.to_status.in_(("approved", "rejected")), ActionEvent.to_status != ActionEvent.from_status)
+        .order_by(ActionEvent.event_id.desc())
+        .limit(1)
+    )
+    return last == "approved"
+
+
+def _next(session: Session, action: Action) -> set[str]:
+    # Older versions could reopen a rejected action, so the status alone does not prove an approval.
+    if action.status in WORK and not _approved(session, action):
+        return {"approved", "rejected"}
     return ALLOWED_TRANSITIONS.get(action.status, set())
+
+
+def waits_for_investigation(session: Session, action: Action) -> bool:
+    inv = session.get(Investigation, (action.workspace_id, action.investigation_id)) if action.investigation_id else None
+    return inv is not None and inv.status in ("running", "awaiting_approval")
+
+
+def allowed_next(session: Session, action: Action) -> set[str]:
+    """Statuses a person may set on the action itself. While its investigation waits for a decision, that
+    decision is the only way on, so that the two can never disagree."""
+    return set() if waits_for_investigation(session, action) else _next(session, action)
 
 
 def propose_action(session: Session, *, workspace_id: str, action_id: str, actor: str, **fields) -> Action:
@@ -81,7 +104,7 @@ def transition(
     event_type: str | None = None,
 ) -> Action:
     action = get_action(session, workspace_id, action_id)
-    if to_status not in ALLOWED_TRANSITIONS.get(action.status, set()):
+    if to_status not in _next(session, action):
         raise InvalidTransition(f"cannot move action from {action.status} to {to_status}")
     session.add(
         ActionEvent(

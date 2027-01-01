@@ -138,7 +138,7 @@ def app(tmp_path_factory):
         started.append(proc)
         with httpx.Client(base_url=private, headers={"X-API-Key": KEY}, timeout=180, trust_env=False) as http:
             first = {ws: _import(http, ws, csv) for ws, csv in (("brand-a", CSV_A), ("brand-b", CSV_B))}
-            yield SimpleNamespace(http=http, private=private, public=public, first=first)
+            yield SimpleNamespace(http=http, private=private, public=public, first=first, db_url=db_url)
     finally:
         for proc in started:
             proc.terminate()
@@ -250,6 +250,44 @@ def test_a_rejected_fix_cannot_be_worked_on_until_a_person_approves_it(app):
     # Approved work can be finished and reopened as before.
     for status in ("in_progress", "resolved", "reopened", "in_progress"):
         assert app.http.post(action, json={"to_status": status, "actor": "qa"}).status_code == 200, status
+
+
+def _store_status(app, detail: dict, status: str, investigation: str | None = None) -> None:
+    """Puts an action in a state that older versions of CXPilot could leave behind."""
+    engine = create_engine(app.db_url)
+    with engine.begin() as conn:
+        conn.execute(text("UPDATE actions SET status = :s WHERE action_id = :a"), {"s": status, "a": detail["action_id"]})
+        if investigation:
+            conn.execute(text("UPDATE investigations SET status = :s WHERE investigation_id = :i"),
+                         {"s": investigation, "i": detail["investigation_id"]})
+    engine.dispose()
+
+
+def test_fixes_stored_by_older_versions_need_an_approval_too_and_are_never_stuck(app):
+    ws = "/workspaces/brand-d"
+    _import(app.http, "brand-d", CSV_A)
+    inv, detail = _investigate(app, ws)
+    action = f"{ws}/actions/{detail['action_id']}"
+
+    def move(status):
+        return app.http.post(action, json={"to_status": status, "actor": "someone"}).status_code
+
+    # Changed while the investigation still waits: only the decision counts, and it is carried out.
+    _store_status(app, detail, "in_progress")
+    assert app.http.get(action).json()["allowed_next"] == [] and move("resolved") == move("approved") == 409
+    assert app.http.post(f"{inv}/decision", json={"decision": "reject", "reviewer": "lead"}).status_code == 200
+    assert app.http.get(action).json()["status"] == "rejected"
+
+    # Reopened or even finished after a rejection: a person has to approve it first.
+    for status in ("reopened", "in_progress", "resolved"):
+        _store_status(app, detail, status)
+        assert app.http.get(action).json()["allowed_next"] == ["approved", "rejected"]
+        assert move("in_progress") == move("resolved") == move("reopened") == 409
+
+    # Waiting although the investigation was decided: a person can still decide.
+    _store_status(app, detail, "pending_approval")
+    assert app.http.get(action).json()["allowed_next"] == ["approved", "rejected"]
+    assert move("in_progress") == 409 and move("approved") == 200 and move("in_progress") == 200
 
 
 PAGES = ("overview", "alerts", "topics", "launches", "investigations", "actions", "import")

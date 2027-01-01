@@ -668,7 +668,7 @@ def actions_page() -> None:
             note = f"  \n{md(h['notes'])}" if h.get("notes") and h["notes"] != a["description"] else ""
             st.markdown(f"**{md(what)}** :gray[by {md(who)}, {day(h.get('created_at'))}]{note}")
     with right, st.container(border=True, key="panel_action"):
-        if a["status"] == "pending_approval":
+        if not a["allowed_next"]:  # its investigation waits for a decision
             st.markdown(":red-badge[Needs your decision]")
             st.markdown("Read the evidence, then approve or reject this fix on its investigation.")
             if st.button("Review and decide", type="primary"):

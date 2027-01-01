@@ -55,7 +55,7 @@ Everything below is scoped to a workspace and prefixed with `/workspaces/{ws}`, 
 
 **Investigations run in the background.** `POST` returns an id at once. Poll `GET /investigations/{id}` until the status is `awaiting_approval`, `completed`, `insufficient_evidence` or `failed`.
 
-**Approving a proposed action** is only possible through `POST /investigations/{id}/decision`, so the LangGraph run records the decision. The action endpoint refuses that transition with a 409.
+**Approving a proposed action** is only possible through `POST /investigations/{id}/decision`, so the LangGraph run records the decision. While it waits, the action endpoint refuses every status change with a 409. A rejected action can be approved later through `POST /actions/{id}`, by name.
 
 **Invalid status changes** also return 409, with the reason.
 
