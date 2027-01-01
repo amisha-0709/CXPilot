@@ -2,7 +2,7 @@
 
 A single file that explains the whole project: what it is, how it is built, what every part does, the numbers measured, how to run and deploy it, and what is still open. Written for a new contributor, a reviewer, or an AI assistant picking up the work. Details live in `docs/`; this file links to them.
 
-State as of 27 December 2026, `main` with PRs #13 and #14.
+Written 27 December 2026, last checked 1 January 2027. For what works today, see [docs/STATUS.md](docs/STATUS.md).
 
 ---
 
@@ -694,9 +694,12 @@ The `Dockerfile` builds Ubuntu 24.04 + Postgres 16 + pgvector with the snapshot 
 
 ### 15.3 Local development
 ```bash
-pip install -r requirements.txt                 # CPU torch from download.pytorch.org
-alembic upgrade head                            # Postgres with pgvector; set DATABASE_URL
-pytest
+docker compose up -d                            # Postgres + pgvector on port 5433
+pip install -r requirements.txt
+alembic upgrade head
+python scripts/load_synthetic.py                # invented sample data, about a minute
+pytest                                          # set TEST_DATABASE_URL first, see README.md
+# optional, the larger Amazon research sample:
 python scripts/build_amazon_sample.py --max-lines 200000
 python scripts/load_sample.py
 python scripts/topics.py tag
@@ -717,7 +720,7 @@ streamlit run frontend/streamlit_app.py
 | `CXPILOT_API_URL`, `CXPILOT_WORKSPACE` | UI settings |
 | `HF_TOKEN` | Only for publishing the encoder or snapshot |
 
-**Cloud development environment:** a Claude Code environment named "cxpilot". Its setup script installs `postgresql-16-pgvector`, creates the database and builds `.venv`. See [docs/development_environment.md](docs/development_environment.md).
+**Settings:** copy `.env.example` to `.env`. `compose.yaml` starts the local database.
 
 ---
 
@@ -821,4 +824,6 @@ HF_TOKEN=... python scripts/publish_cloud_snapshot.py
 - [docs/web_app.md](docs/web_app.md): running, pages, endpoints, CSV format
 - [docs/automations.md](docs/automations.md): n8n, Make, mock connector, ground-truth results
 - [docs/deployment.md](docs/deployment.md): Streamlit Cloud, snapshot updates, Docker
-- [docs/development_environment.md](docs/development_environment.md): cloud development environment
+- [docs/STATUS.md](docs/STATUS.md): what works, what breaks, what is only a demo
+- [docs/PROBLEM.md](docs/PROBLEM.md): the problem statement
+- [docs/architecture.svg](docs/architecture.svg): the system on one page

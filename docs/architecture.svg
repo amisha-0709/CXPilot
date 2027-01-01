@@ -1,0 +1,76 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1400 900" font-family="'Host Grotesk',Inter,'Segoe UI',Arial,sans-serif" role="img" aria-labelledby="t d">
+<title id="t">CXPilot architecture on one page</title>
+<desc id="d">Reviews come in from CSV files, Judge.me or sample data. They are cleaned and tagged, then stored in Postgres. Statistics raise alerts. An AI workflow investigates and proposes one action, a person approves or rejects it, and the results are shown in the web app or sent by automations.</desc>
+<defs>
+<marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 10 5 0 10z" fill="#4B5C55"/></marker>
+<style>
+.h{font-size:15px;font-weight:700;letter-spacing:.06em;fill:#0A7355}
+.b{font-size:18px;font-weight:600;fill:#0B1714}
+.s{font-size:14.5px;fill:#4B5C55}
+.c{fill:#fff;stroke:#B9C6C0;stroke-width:1.5}
+.ai{fill:#E3F6EE;stroke:#0A7355;stroke-width:1.5}
+.p{fill:#FBE9E3;stroke:#B8391A;stroke-width:1.5}
+.d{fill:#fff;stroke:#7A8C85;stroke-width:1.5;stroke-dasharray:6 5}
+.l{fill:none;stroke:#4B5C55;stroke-width:2;marker-end:url(#a)}
+.z{fill:#F3F6F4}
+</style>
+</defs>
+<rect width="1400" height="900" fill="#fff"/>
+<text x="40" y="52" font-size="30" font-weight="700" fill="#0B1714">CXPilot: from customer reviews to one approved fix</text>
+<text x="40" y="80" class="s" font-size="16">One Python codebase, one database. Everything passes through the API, and each brand's data is kept in its own workspace.</text>
+
+<!-- 1 data in -->
+<rect x="40" y="104" width="280" height="560" rx="14" class="z"/><text x="60" y="134" class="h">1  DATA IN</text>
+<rect x="60" y="152" width="240" height="74" rx="10" class="c"/><text x="76" y="182" class="b">CSV review export</text><text x="76" y="206" class="s">works today</text>
+<rect x="60" y="240" width="240" height="74" rx="10" class="d"/><text x="76" y="270" class="b">Judge.me store</text><text x="76" y="294" class="s">built, no real store tried yet</text>
+<rect x="60" y="328" width="240" height="74" rx="10" class="d"/><text x="76" y="358" class="b">Sample data</text><text x="76" y="382" class="s">invented, or Amazon research</text>
+<path class="l" d="M180 402V446"/>
+<rect x="60" y="450" width="240" height="194" rx="10" class="c"/><text x="76" y="480" class="b">Prepare each review</text>
+<text x="76" y="508" class="s">Check, clean, remove repeats</text><text x="76" y="531" class="s">Detect the language</text><text x="76" y="554" class="s">Hide reviewer identity</text><text x="76" y="577" class="s">Split into short passages</text><text x="76" y="600" class="s">Tag 20 complaint topics</text><text x="76" y="623" class="s">(small model, runs locally)</text>
+
+<!-- 2 statistics -->
+<rect x="350" y="104" width="290" height="560" rx="14" class="z"/><text x="370" y="134" class="h">2  FIND WHAT IS RISING</text>
+<rect x="370" y="152" width="250" height="160" rx="10" class="c"/><text x="386" y="182" class="b">Alerts</text>
+<text x="386" y="210" class="s">Last 3 months against the</text><text x="386" y="232" class="s">year before, with a check that</text><text x="386" y="254" class="s">the rise is not chance</text><text x="386" y="290" class="s">Plain statistics, no AI</text>
+<rect x="370" y="328" width="250" height="160" rx="10" class="c"/><text x="386" y="358" class="b">Launch Pulse</text>
+<text x="386" y="386" class="s">A launch's first 90 days</text><text x="386" y="408" class="s">against similar products</text><text x="386" y="430" class="s">at the same age</text><text x="386" y="466" class="s">Plain statistics, no AI</text>
+<rect x="370" y="504" width="250" height="140" rx="10" class="c"/><text x="386" y="534" class="b">Topics and trends</text>
+<text x="386" y="562" class="s">Share of reviews per</text><text x="386" y="584" class="s">complaint, month by month</text>
+
+<!-- 3 agents -->
+<rect x="670" y="104" width="400" height="560" rx="14" class="z"/><text x="690" y="134" class="h">3  AI INVESTIGATION (LangGraph)</text>
+<rect x="690" y="152" width="360" height="62" rx="10" class="ai"/><text x="706" y="178" class="b">Planner</text><text x="706" y="200" class="s">AI: turns the question into searches</text>
+<path class="l" d="M870 214V234"/>
+<rect x="690" y="238" width="360" height="62" rx="10" class="c"/><text x="706" y="264" class="b">Evidence search</text><text x="706" y="286" class="s">Code: up to 15 reviews, plus exact numbers</text>
+<path class="l" d="M870 300V320"/>
+<rect x="690" y="324" width="360" height="62" rx="10" class="ai"/><text x="706" y="350" class="b">Analyst</text><text x="706" y="372" class="s">AI: findings with citations, one suggested fix</text>
+<path class="l" d="M870 386V406"/>
+<rect x="690" y="410" width="360" height="62" rx="10" class="c"/><text x="706" y="436" class="b">Verifier</text><text x="706" y="458" class="s">Code: drops uncited claims, unknown numbers</text>
+<path class="l" d="M870 472V492"/>
+<rect x="690" y="496" width="360" height="70" rx="10" class="p"/><text x="706" y="524" class="b">A person approves or rejects</text><text x="706" y="548" class="s">The workflow stops here until someone decides</text>
+<path class="l" d="M870 566V582"/>
+<rect x="690" y="586" width="360" height="58" rx="10" class="c"/><text x="706" y="611" class="b">Action with owner, due date, history</text><text x="706" y="632" class="s">No message is sent to customers</text>
+
+<!-- 4 output -->
+<rect x="1100" y="104" width="260" height="560" rx="14" class="z"/><text x="1120" y="134" class="h">4  OUTPUT</text>
+<rect x="1120" y="152" width="220" height="210" rx="10" class="c"/><text x="1136" y="182" class="b">Web app</text><text x="1136" y="210" class="s">Streamlit, 7 pages:</text><text x="1136" y="234" class="s">alerts with the reviews</text><text x="1136" y="256" class="s">behind them, launch</text><text x="1136" y="278" class="s">reports, decisions,</text><text x="1136" y="300" class="s">action tracker, import</text>
+<rect x="1120" y="378" width="220" height="110" rx="10" class="c"/><text x="1136" y="408" class="b">n8n messages</text><text x="1136" y="436" class="s">Weekly alert digest,</text><text x="1136" y="458" class="s">overdue reminders</text>
+<rect x="1120" y="504" width="220" height="140" rx="10" class="d"/><text x="1136" y="534" class="b">Make import</text><text x="1136" y="562" class="s">Drive file in, result in</text><text x="1136" y="584" class="s">Sheets. Written, never</text><text x="1136" y="606" class="s">run in Make</text>
+
+<!-- flow between columns -->
+<path class="l" d="M300 540H366"/><path class="l" d="M620 183H686"/>
+<path d="M620 400H655V183" fill="none" stroke="#4B5C55" stroke-width="2"/>
+<path class="l" d="M1050 615H1085V257H1116"/>
+
+<!-- storage -->
+<path class="l" d="M180 664V700" marker-start="url(#a)"/><path class="l" d="M495 664V700" marker-start="url(#a)"/><path class="l" d="M870 664V700" marker-start="url(#a)"/><path class="l" d="M1230 700V668"/>
+<rect x="40" y="704" width="1320" height="112" rx="14" fill="#0E1D18"/>
+<text x="64" y="738" font-size="15" font-weight="700" letter-spacing=".06em" fill="#3DF0B4">STORAGE: ONE POSTGRES 16 DATABASE WITH PGVECTOR</text>
+<g font-size="16" fill="#EDF5F1"><text x="64" y="770">Reviews and products</text><text x="300" y="770">Passages, search vectors</text><text x="560" y="770">Topic tags</text><text x="710" y="770">Alerts, launch reports</text><text x="950" y="770">Investigations, paused state</text><text x="1210" y="770">Actions, log</text></g>
+<text x="64" y="798" font-size="14.5" fill="#9DB3AA">The web app and automations never touch the database. They use the API (FastAPI), which checks an API key when one is set.</text>
+
+<g font-size="14.5" fill="#4B5C55"><rect x="40" y="840" width="26" height="18" rx="4" class="ai"/><text x="76" y="854">Uses an outside AI model (Claude or OpenRouter)</text>
+<rect x="430" y="840" width="26" height="18" rx="4" class="p"/><text x="466" y="854">Needs a person</text>
+<rect x="610" y="840" width="26" height="18" rx="4" class="c"/><text x="646" y="854">Ordinary code, runs on your machine</text>
+<rect x="920" y="840" width="26" height="18" rx="4" class="d"/><text x="956" y="854">Demo data, or not proven on a real account</text></g>
+</svg>

@@ -19,7 +19,9 @@ import altair as alt
 import httpx
 import pandas as pd
 import streamlit as st
+from dotenv import load_dotenv
 
+load_dotenv(Path(__file__).resolve().parents[1] / ".env")  # same file as the API; real environment variables win
 API_URL = os.environ.get("CXPILOT_API_URL", "http://localhost:8000").rstrip("/")
 API_KEY = os.environ.get("CXPILOT_API_KEY")
 ASSETS = Path(__file__).parent / "assets"
@@ -30,7 +32,7 @@ STATUS = {"awaiting_approval": "Needs your decision", "pending_approval": "Needs
           "insufficient_evidence": "Not enough evidence", "ok": "Done"}
 
 st.set_page_config(page_title="CXPilot", page_icon=str(ASSETS / "icon.svg"), layout="wide")
-st.html(f"<style>{(ASSETS / 'app.css').read_text()}</style>")
+st.html(f"<style>{(ASSETS / 'app.css').read_text(encoding='utf-8')}</style>")
 
 
 # ------------------------------------------------------------------ API client
@@ -140,18 +142,22 @@ def show_reviews(reviews: list[dict], limit: int = 8, product: bool = True) -> N
 # ------------------------------------------------------------------ sidebar
 
 workspaces = [w["workspace_id"] for w in get("/workspaces")]
-LLM_ON = get("/health").get("llm_enabled", True)  # off on the public demo: no new LLM calls
+HEALTH = get("/health")
+LLM_ON = HEALTH.get("llm_enabled", True)  # off without an LLM key: no new LLM calls
+PUBLIC_DEMO = HEALTH.get("public_demo", not LLM_ON)  # shared site without a login: never ask for real data
 default_ws = os.environ.get("CXPILOT_WORKSPACE", "demo")
 st.logo(str(ASSETS / "logo.svg"), size="large", icon_image=str(ASSETS / "icon.svg"))
 with st.sidebar:
     ws = st.selectbox("Workspace", workspaces or [default_ws],
                       index=(workspaces.index(default_ws) if default_ws in workspaces else 0),
                       help="Each brand's reviews are kept in their own workspace")
-    if ws == "demo":
+    if ws == "demo" and workspaces:
         st.caption("Demo data: Amazon Reviews 2023 (McAuley Lab), for research only. It ends in 2023.")
-    if not LLM_ON:
-        st.caption("Public demo: you can read everything and try a decision. New AI investigations are off, "
-                   "and changes are cleared when the app restarts.")
+    if PUBLIC_DEMO:
+        st.caption("Public demo: you can read everything and try a decision. "
+                   + ("" if LLM_ON else "New AI investigations are off. ") + "Changes are cleared when the app restarts.")
+    elif not LLM_ON:
+        st.caption("AI investigations are off. To turn them on, add a key to .env (see .env.example).")
 
 W = f"/workspaces/{ws}"
 TOPICS = {t["key"]: t["label"] for t in get("/topics")}
@@ -315,7 +321,7 @@ def alerts_page() -> None:
                 if st.button("Open investigation", type="primary"):
                     open_investigation(a["investigation_id"])
             elif st.button("Investigate with AI", type="primary", disabled=not LLM_ON,
-                           help=None if LLM_ON else "Turned off on the public demo"):
+                           help=None if LLM_ON else "AI investigations are turned off here"):
                 open_investigation(start_and_wait(f"{W}/alerts/{a['alert_id']}/investigate"))
             if a["status"] == "open" and st.button("Dismiss"):
                 post(f"{W}/alerts/{a['alert_id']}/status", json={"status": "dismissed"})
@@ -496,7 +502,7 @@ def launch_page() -> None:
         else:
             with st.container(horizontal=True, vertical_alignment="bottom"):
                 topic = st.selectbox("Complaint to investigate", [m["key"] for m in proof], format_func=lambda k: TOPICS[k])
-                if st.button("Investigate with AI", type="primary", disabled=not LLM_ON, help=None if LLM_ON else "Turned off on the public demo"):
+                if st.button("Investigate with AI", type="primary", disabled=not LLM_ON, help=None if LLM_ON else "AI investigations are turned off here"):
                     open_investigation(start_and_wait(f"{W}/launch-pulse/{r['report_id']}/investigate", {"topic": topic}))
     for m in proof:
         st.subheader(f"What customers wrote: {m['label'].lower()}", anchor=False)
@@ -703,7 +709,7 @@ def actions_page() -> None:
 
 
 def csv_import() -> None:
-    if not LLM_ON:
+    if PUBLIC_DEMO:
         st.warning("This demo is public, so anyone can see what you upload. Please don't use real customer reviews here.")
     st.markdown("Your file needs the **review text**, the **review date** and a **product name or id**. A star rating helps. "
                 "Usual column names such as body, created_at, sku or stars are recognised.")
@@ -727,7 +733,7 @@ def csv_import() -> None:
 
 
 def judgeme_import() -> None:
-    if not LLM_ON:
+    if PUBLIC_DEMO:
         st.info("Turned off on the public demo, so nobody pastes a store's private token or reviews into a shared site.")
         return
     st.caption("Imports all reviews from your store's Judge.me account, including unpublished ones. Customer names, emails, "
@@ -784,6 +790,11 @@ PAGES = {
 }
 current = st.navigation(list(PAGES.values()))
 try:
-    current.run()
+    if workspaces or current == PAGES["import"]:
+        current.run()
+    else:
+        page_title("No reviews yet", "Import your own reviews, or load the invented sample data from a terminal:")
+        st.code("python scripts/load_synthetic.py", language="bash")
+        st.page_link(PAGES["import"], label="Import reviews")
 except RuntimeError as exc:
     st.error(str(exc))

@@ -11,6 +11,11 @@ import pytest
 from sqlalchemy import create_engine, text
 from sqlalchemy.engine import make_url
 
+from backend.config.settings import Settings
+
+# A developer's .env (API key, LLM switched off, their own database) must not change test results.
+Settings.model_config["env_file"] = None
+
 ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_TEST_URL = "postgresql+psycopg:///cxpilot_test?host=/var/run/postgresql"
 

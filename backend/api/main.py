@@ -115,7 +115,8 @@ api = APIRouter(prefix="/workspaces/{ws}", dependencies=[Depends(require_api_key
 
 @app.get("/health")
 def health() -> dict:
-    return {"status": "ok", "llm_enabled": get_settings().llm_enabled}
+    s = get_settings()
+    return {"status": "ok", "llm_enabled": s.llm_enabled, "public_demo": s.cxpilot_env == "demo"}
 
 
 @app.get("/workspaces", dependencies=[Depends(require_api_key)])

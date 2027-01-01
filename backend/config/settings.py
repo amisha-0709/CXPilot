@@ -16,7 +16,7 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
     database_url: str = "postgresql+psycopg:///cxpilot?host=/var/run/postgresql"
-    cxpilot_env: str = "development"
+    cxpilot_env: str = "development"  # "demo" = public site without a login: the web app then refuses private data
     # Shared secret for the HTTP API (header X-API-Key). Unset = no auth, for local development only.
     cxpilot_api_key: str | None = None
 

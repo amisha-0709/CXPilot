@@ -52,7 +52,7 @@ def ws(client):
 
 
 def test_health_and_api_key(client, monkeypatch):
-    assert client.get("/health").json() == {"status": "ok", "llm_enabled": True}
+    assert client.get("/health").json() == {"status": "ok", "llm_enabled": True, "public_demo": False}
     monkeypatch.setenv("CXPILOT_API_KEY", "s3cret")
     get_settings.cache_clear()
     try:

@@ -20,7 +20,7 @@ streamlit run frontend/streamlit_app.py            # http://localhost:8501
 | `CXPILOT_API_KEY` | API, UI | Shared secret sent in the `X-API-Key` header. Leave it unset only for local development, where there is then no auth. |
 | `CXPILOT_API_URL` | UI | API base URL (default `http://localhost:8000`) |
 | `CXPILOT_WORKSPACE` | UI | Workspace selected at start (default `demo`) |
-| `CXPILOT_ANTHROPIC_API_KEY` / `DATABASE_URL` | API | As in [development_environment.md](development_environment.md) |
+| `CXPILOT_ANTHROPIC_API_KEY` / `DATABASE_URL` | API | See [.env.example](../.env.example) |
 
 ## Pages
 | Page | What it shows | Actions |

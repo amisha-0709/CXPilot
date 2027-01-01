@@ -1,56 +1,122 @@
 # CXPilot
 
-AI-powered customer experience intelligence and product quality monitoring for consumer electronics.
-CXPilot turns English-language customer reviews into evidence-backed insights, emerging-issue alerts,
-Product Launch Pulse reports and trackable actions.
+**Find the product problem to fix first.** CXPilot reads a brand's customer reviews, spots complaints that are rising, shows the reviews behind them, and suggests one fix for a person to approve and track. It is for online brands that sell electronics and home products.
 
-**Website:** https://amisha-0709.github.io/CXPilot/ (the landing page in `site/`, published by GitHub Pages on each push to `main`).
+![How CXPilot works: reviews in, statistics, AI investigation, a person decides, output](docs/architecture.svg)
 
-**Live demo:** https://cxpilot.streamlit.app/ (free, no login, Streamlit Community Cloud; the first visit after a restart takes a few minutes; see [deployment](docs/deployment.md)).
+**Live demo:** https://cxpilot.streamlit.app (if it is asleep, press the wake-up button and wait a few minutes) · **Landing page:** https://amisha-0709.github.io/CXPilot/
 
-## Status
-Features are listed only once they run and are tested.
+**Status:** an early version. It works on test data. No brand has used it on real reviews yet.
 
-| Area | Status |
+| Read this | For |
 |---|---|
-| Unified review and product schema (Pydantic) | Implemented, tested |
-| Amazon Reviews 2023 sample builder: product selection, sampling, cleaning, language ID, quality flags | Implemented, tested |
-| Postgres + pgvector storage with workspace isolation and import provenance (Alembic) | Implemented, tested |
-| Evidence retrieval: passage embeddings, hybrid vector + keyword search, cross-encoder rerank | Implemented, tested |
-| LangGraph investigation: plan → retrieve → analyze → verify → human approval (Postgres checkpoints) → action + audit trail | Implemented, tested with fake LLMs; live end-to-end run with the Claude API (`claude-haiku-5-5`) on the demo workspace |
-| Complaint topics (20-topic taxonomy, sentence encoder fine-tuned on Claude-labelled sentences), monthly trends with counts | Implemented, tested; held-out micro F1 0.67 (was 0.58), and no praise or unplanted topics tagged on the mock ground truth ([details](docs/topics_and_alerts.md)) |
-| Emerging-issue alerts: recent vs baseline window, Fisher exact test, Benjamini-Hochberg, minimum-n rules, one-command investigation | Implemented, tested; replayed on the demo workspace |
-| Launch Pulse: first N days vs age-matched category peers, ok / no-baseline / insufficient-data states, investigation hand-off | Implemented, tested; run on the demo workspace ([details](docs/launch_pulse.md)) |
-| HTTP API (FastAPI, API-key auth) and web app (Streamlit): overview, alerts, Launch Pulse, topics, investigations with approve/reject, action tracker, CSV import | Implemented, tested (API); UI checked against the demo workspace ([details](docs/web_app.md)) |
-| CSV import: column aliases, validation with per-row reasons, cleaning, language ID, idempotent loads, embedding + tagging | Implemented, tested |
-| Automations: n8n overdue-action reminders/escalation and weekly alert digest (run end to end in n8n); Make Drive → CSV import → Sheets blueprint (not yet imported into Make) | Implemented ([details](docs/automations.md)) |
-| Mock connector with planted defects (ground-truth scenario for alerts and Launch Pulse) | Implemented, tested |
-| Judge.me import: a store's own reviews through the official API | Implemented, tested against a fake server shaped like the API spec; not yet run on a real store ([details](docs/automations.md#judgeme-connector)) |
+| [Problem statement](docs/PROBLEM.md) | Who has the problem, what they do today, what it costs |
+| [What works and what doesn't](docs/STATUS.md) | An honest list from a run on a fresh copy |
 
-- [Research report](docs/research/research_report.md): competitors, data rights, API feasibility, methods, risks, proposed MVP
-- [Data sources](docs/data_sources.md): what the demo data is, how to build it, schema mapping, limitations
-- [Evidence retrieval](docs/retrieval.md): storage, search pipeline, and the measurements behind each choice
-- [Investigation workflow](docs/investigation_workflow.md): the LangGraph graph, guarantees, action lifecycle
-- [Deployment](docs/deployment.md): free public demo on Streamlit Community Cloud, plus a Docker alternative
-- [Topics, trends and alerts](docs/topics_and_alerts.md): taxonomy, tagger accuracy, alert test and rules
-- [Launch Pulse](docs/launch_pulse.md): age-matched baseline, report states, tests
-- [API and web app](docs/web_app.md): running it, endpoints, CSV format
-- [Automations and connectors](docs/automations.md): n8n and Make workflows, Judge.me and mock connectors, ground-truth results
-- [Development environment](docs/development_environment.md): cloud environment, Postgres + pgvector, network and secrets
+## Set it up
 
-## Quick start
+You need [Python 3.12](https://www.python.org/downloads/), [Git](https://git-scm.com/downloads) and [Docker Desktop](https://www.docker.com/products/docker-desktop/) (running). Allow about 8 GB of free disk space. No AI key is needed.
+
+**1. Get the code**
 ```bash
-pip install -r requirements.txt
-alembic upgrade head                                       # needs Postgres with pgvector (DATABASE_URL)
-pytest
-python scripts/build_amazon_sample.py --max-lines 200000   # quick dev sample
-python scripts/load_sample.py                              # load into Postgres and embed
-python scripts/topics.py tag                               # complaint topics
-uvicorn backend.api.main:app --port 8000                   # API (docs at /docs)
-streamlit run frontend/streamlit_app.py                    # web app
+git clone https://github.com/amisha-0709/CXPilot.git
+cd CXPilot
 ```
 
-## Data usage
-The MVP demo uses the **Amazon Reviews 2023** dataset (McAuley Lab, UCSD) for research and portfolio purposes only.
-Its authors do not assign a licence, so raw review data is **not** redistributed in this repository; only
-acquisition scripts and manifests are committed. Commercial use relies on customer-owned exports (CSV) and authorised connectors.
+**2. Make a Python environment and turn it on**
+
+Mac or Linux:
+```bash
+python3.12 -m venv .venv
+source .venv/bin/activate
+```
+Windows (PowerShell):
+```powershell
+py -3.12 -m venv .venv
+.venv\Scripts\Activate.ps1
+```
+
+**3. Install the packages**
+```bash
+pip install -r requirements.txt
+```
+On Linux without a graphics card, run `pip install torch --index-url https://download.pytorch.org/whl/cpu` first. It saves several GB.
+
+**4. Create your settings file.** It works as it is, and git ignores it.
+```bash
+cp .env.example .env
+```
+
+**5. Start the database and create the tables**
+```bash
+docker compose up -d --wait
+alembic upgrade head
+```
+
+**6. Load the sample data.** The first run also downloads the language models from Hugging Face.
+```bash
+python scripts/load_synthetic.py
+```
+
+**7. Start the API**
+```bash
+uvicorn backend.api.main:app --port 8000
+```
+
+**8. Start the web app** in a second terminal, in the same folder with the environment turned on
+```bash
+streamlit run frontend/streamlit_app.py
+```
+
+Open http://localhost:8501. You should see an alert about charging problems on "Nimbus Buds Pro (mock)".
+
+## Sample data
+
+All of it is invented, so it is safe to share.
+
+| What | Where |
+|---|---|
+| 2,621 reviews of 5 earbuds, with two planted problems | loaded by `scripts/load_synthetic.py` |
+| 594 reviews of one product, as an ordinary review export | [`datasets/samples/synthetic_reviews.csv`](datasets/samples/synthetic_reviews.csv) |
+
+To try the import, open **Import reviews**, type a new workspace name such as `trial`, and upload the CSV. Then pick that workspace, open **Alerts**, choose **Check for new alerts** and enter 1 June 2025.
+
+Your own CSV needs the review text, the review date and a product name or id. A star rating helps.
+
+The online demo uses a larger research dataset, [Amazon Reviews 2023](docs/data_sources.md). Its authors give no licence, so it is for research and demonstration only, and no Amazon reviews are stored in this repository.
+
+## Turn on AI investigations (optional)
+
+In `.env`, set `LLM_ENABLED=true` and fill in one key: `CXPILOT_ANTHROPIC_API_KEY` (Claude) or `LLM_API_KEY` (OpenRouter). Then restart the API. Each investigation uses paid credit, and sends the reviews it cites to that provider.
+
+## Keep it safe
+
+- Keys belong in `.env` only. Never put them in code.
+- Without `CXPILOT_API_KEY`, anyone who can reach the API can use it. Set one before running it anywhere but your own computer.
+- Never commit real customer reviews.
+
+## Run the tests
+
+The tests make a temporary database and delete it afterwards.
+
+Mac or Linux:
+```bash
+TEST_DATABASE_URL=postgresql+psycopg://cxpilot:cxpilot@127.0.0.1:5433/cxpilot_test pytest
+```
+Windows (PowerShell):
+```powershell
+$env:TEST_DATABASE_URL="postgresql+psycopg://cxpilot:cxpilot@127.0.0.1:5433/cxpilot_test"; pytest
+```
+
+## Find your way around
+
+| Folder | What is in it |
+|---|---|
+| `backend/` | API, statistics, AI workflow, imports, database, tests |
+| `frontend/` | Web app |
+| `scripts/` | Commands for loading data and running the analysis |
+| `automations/` | n8n and Make workflows |
+| `deploy/`, `Dockerfile` | The online demo, and a one-container version |
+| `site/` | Landing page |
+
+More detail: [full project context](CONTEXT.md) · [API and web app](docs/web_app.md) · [topics and alerts](docs/topics_and_alerts.md) · [Launch Pulse](docs/launch_pulse.md) · [AI investigations](docs/investigation_workflow.md) · [evidence search](docs/retrieval.md) · [automations and Judge.me](docs/automations.md) · [deployment](docs/deployment.md) · [data sources](docs/data_sources.md) · [research report](docs/research/research_report.md)

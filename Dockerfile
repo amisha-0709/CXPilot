@@ -2,7 +2,7 @@
 # Built for a free Hugging Face Space (Docker SDK, port 7860), and runnable anywhere:
 #   docker build -t cxpilot . && docker run -p 7860:7860 cxpilot
 # The demo database snapshot is downloaded from DB_DUMP_URL and restored at build time
-# (scripts/deploy_space.py publishes it). Changes made in a running container are lost on restart.
+# (see docs/deployment.md). Changes made in a running container are lost on restart.
 FROM ubuntu:24.04
 
 ARG DB_DUMP_URL=""
