@@ -45,7 +45,7 @@ Written 27 December 2026, last checked 1 January 2027. For what works today, see
 | Other live connectors (Trustpilot etc.) | Not started |
 | Free public deployment | Live on Streamlit Community Cloud |
 
-There are 146 tests (`pytest`), all passing.
+There are 149 tests (`pytest`), all passing.
 
 ---
 
@@ -80,7 +80,7 @@ curl ────────────┘                                    
 | Retrieval embeddings | `sentence-transformers/all-MiniLM-L6-v2` (384-d) |
 | Reranker | `cross-encoder/ms-marco-MiniLM-L-6-v2` |
 | Topic tagger | `BAAI/bge-small-en-v1.5`, fine-tuned (HF repo `ammu0709/cxpilot-topic-tagger`) |
-| Language ID | Lingua (12 candidate languages, minimum length + confidence → `und`) |
+| Language ID | Lingua (12 candidate languages) + English-word check for short text, else `und` |
 | Statistics | SciPy (Fisher exact), own Benjamini–Hochberg |
 | Agents | LangGraph ≥1.0, `langgraph-checkpoint-postgres`, LangChain chat models (`langchain-anthropic`, `langchain-openai`) |
 | API | FastAPI + Uvicorn |
@@ -139,7 +139,7 @@ backend/
   api/
     main.py                      FastAPI app and all routes (see §11)
     services.py                  background-task wiring
-  tests/                         146 tests (see §13)
+  tests/                         149 tests (see §13)
 
 frontend/streamlit_app.py        7-page web app (calls the API only)
 frontend/assets/                 logo, icon and small CSS additions
@@ -228,7 +228,7 @@ docs/                            per-area documentation (see §19)
 ### 5.4 Measured data facts (research phase, Amazon Appliances sample)
 - 72.4% of reviews are 5★, so the complaint signal is sparse.
 - 11.8% have 3 words or fewer.
-- Lingua mislabels short English text (for example "Perfect fit" → Latin). Real non-English text is about 1%. This led to the minimum-length and confidence rules and the `und` class.
+- Lingua mislabels short English text (for example "Perfect fit" → Latin). Real non-English text is about 1%. This led to the minimum-length and confidence rules and the `und` class. Those rules lost one in six short complaints, so short text with clear English words now counts as English (`docs/data_sources.md`).
 - Only about 50 products ever reach 30 or more reviews in a quarter, so product-level alerts work only for popular products. Category-level aggregation covers the rest.
 
 ---
@@ -614,12 +614,12 @@ There are 7 pages. The app uses only the API.
 
 ---
 
-## 13. Tests (`backend/tests/`, 146 tests)
+## 13. Tests (`backend/tests/`, 149 tests)
 
 | File | Covers |
 |---|---|
 | `test_amazon_reviews_2023.py` | Sample builder: selection, sampling, mapping, quality flags |
-| `test_text_and_language.py` | Cleaning; Lingua `und` rules |
+| `test_text_and_language.py` | Cleaning; language rules, short text included |
 | `test_chunking.py` | Passage splitting and offsets |
 | `test_review_store.py` | Loads, idempotency, workspace isolation, hybrid search |
 | `test_investigation_graph.py` | Graph paths, verifier (citations and numbers), baseline window, unrated reviews, interrupt/resume, decisions cut short or made twice, isolation, retries |

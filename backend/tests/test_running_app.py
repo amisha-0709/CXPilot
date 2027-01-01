@@ -187,6 +187,21 @@ def test_import_keeps_ratings_1_to_5_and_never_changes_a_stored_review(app):
     assert app.http.get("/workspaces/brand-a/overview").json()["reviews"] == 2
 
 
+def test_a_rise_made_only_of_short_complaints_raises_an_alert(app):
+    short = ["Doesn't fit", "Did not fit", "It doesn't fit", "They don't fit", "These do not fit", "This does not fit at all."] * 2
+    rows = [f"old{i},SC-1,Snap Strap,5,2024-{5 + i % 6:02d}-{1 + i % 28:02d},Great strap number {i} and the colour still looks lovely.,Wearables"
+            for i in range(130)]
+    rows += [f"new{i},SC-1,Snap Strap,5,2025-03-{2 + i % 28:02d},Lovely strap number {i} that looks good on my wrist.,Wearables" for i in range(60)]
+    rows += [f"bad{i},SC-1,Snap Strap,1,2025-03-{10 + i:02d},\"{s}\",Wearables" for i, s in enumerate(short)]
+    _import(app.http, "brand-short", HEAD + "\n".join(rows) + "\n")
+    overview = app.http.get("/workspaces/brand-short/overview").json()
+    assert overview["reviews_english"] == overview["reviews"] == 202
+    run = app.http.post("/workspaces/brand-short/alerts/run", json={"as_of": "2025-04-01"})
+    assert run.status_code == 200, run.text
+    alerts = app.http.get("/workspaces/brand-short/alerts").json()
+    assert {a["topic"] for a in alerts} == {"comfort_fit"}, alerts
+
+
 def test_a_brand_never_sees_another_brands_reviews(app):
     for ws, own, other in (("brand-a", "Acme Kettle", "Other Brand Lamp"), ("brand-b", "Other Brand Lamp", "Acme Kettle")):
         names = {h["product_name"] for h in app.http.get(f"/workspaces/{ws}/reviews/search", params={"q": "battery dies", "k": 50}).json()}

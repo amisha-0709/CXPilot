@@ -3,12 +3,18 @@
 Choice of method (measured on a 10k-review Amazon Appliances sample, see
 docs/research/research_report.md): Lingua restricted to 12 plausible languages
 runs ~7.8k reviews/s and avoids the spurious labels (Latin, Somali, Zulu...)
-that the all-language model assigns to very short English text. Text with too
-few letters is returned as ``und`` (undetermined) instead of guessing.
+that the all-language model assigns to very short English text.
+
+Lingua is unsure about short text: it gives "Did not fit my kurig" only 28% for
+English, and a fixed 60% threshold lost one in six short complaints. So a short
+text also counts as English when it has words only English uses, or when English
+is far ahead of the second guess. Anything else unclear is ``und`` (undetermined).
+Numbers and how they were measured: docs/data_sources.md.
 """
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from functools import lru_cache
 
@@ -33,7 +39,30 @@ CANDIDATE_LANGUAGES = (
 
 MIN_LETTERS = 12
 MIN_CONFIDENCE = 0.6
+CLEAR_LEAD = 2  # English counts when it is this many times as likely as the second guess
 UNDETERMINED = "und"
+
+# Everyday words that the other candidate languages do not use. Words that they share with English are left out
+# on purpose ("me", "no", "was", "in", "a", "the" for Hindi "tha/the"), because they prove nothing.
+ENGLISH_WORDS = frozenset(
+    """
+    not doesnt dont didnt isnt wasnt wont cant cannot couldnt wouldnt arent werent havent hasnt does did its ive youre
+    theyre thats it my mine your our they their them this that these those and but because if when while than then
+    of for with from out off into after before without about over under down were be been being have had would could
+    should very too just only really any some every each other another more most much many never again still also
+    what which who how why where there here
+    """.split()
+)
+# Hindi is often written in English letters, mixed with English words. One of these means: do not guess English.
+# Hindi words that are also English ("main", "hum", "par", "are") are left out.
+HINDI_WORDS = frozenset(
+    """
+    hai hain hein hoon hun hu tha thi kya nahi nahin nhi mujhe muje mera meri mere ka ki ke ko se ne aur ye yeh wo woh
+    voh bhi bahut bohot kar karna karo kuch aap ek toh tho liye wala wali raha rahi gaya gayi accha acha acchi haan han
+    koi sab apna apne jo kab kaise kyun kyu abhi phir iska uska isme
+    """.split()
+)
+_WORD = re.compile(r"[^\W\d_]+(?:'[^\W\d_]+)*")
 
 
 @dataclass(frozen=True)
@@ -51,13 +80,30 @@ def _detector():
     )
 
 
+def _is_short_english(text: str, values) -> bool:
+    """Evidence for English in a text that Lingua alone is not sure about."""
+    words = {w.replace("'", "") for w in _WORD.findall(text.lower().replace("\u2019", "'"))}
+    if words & HINDI_WORDS:
+        return False
+    evidence = len(words & ENGLISH_WORDS)
+    if letter_count(text) < MIN_LETTERS:
+        return evidence >= 1
+    english_first = values[0].language == Language.ENGLISH
+    clear_lead = len(values) < 2 or values[0].value >= CLEAR_LEAD * values[1].value
+    return evidence >= 2 or (english_first and (evidence >= 1 or clear_lead))
+
+
 def _to_result(text: str, values) -> LanguageResult:
-    if letter_count(text) < MIN_LETTERS or not values:
+    if not values or not letter_count(text):
         return LanguageResult(UNDETERMINED, None)
     top = values[0]
-    if top.value < MIN_CONFIDENCE:
-        return LanguageResult(UNDETERMINED, round(top.value, 3))
-    return LanguageResult(top.language.iso_code_639_1.name.lower(), round(top.value, 3))
+    enough_letters = letter_count(text) >= MIN_LETTERS
+    if enough_letters and top.value >= MIN_CONFIDENCE:
+        return LanguageResult(top.language.iso_code_639_1.name.lower(), round(top.value, 3))
+    if _is_short_english(text, values):
+        english = next((v.value for v in values if v.language == Language.ENGLISH), 0.0)
+        return LanguageResult("en", round(english, 3))
+    return LanguageResult(UNDETERMINED, round(top.value, 3) if enough_letters else None)
 
 
 def detect_language(text: str) -> LanguageResult:

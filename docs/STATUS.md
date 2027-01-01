@@ -29,8 +29,9 @@ Checked on 1 January 2027 by cloning the repository into an empty folder, instal
 | The online demo sleeps when nobody visits | A prospect may land on a "wake up" page | **Open**, a limit of the free host. Open the link before sharing it |
 | No user accounts | One shared API key at most. Not ready to hold several brands' data online | **Open** |
 | A rejected or waiting fix could be reopened and worked on without approval | A fix could be started and closed though nobody approved it | **Fixed** |
-| Some short English reviews are ignored | "Does not fit my phone." is stored with language "unknown", so it never counts as a complaint | **Open** |
-| Only English is analysed | Hindi and mixed-language reviews are stored but ignored | **Open** |
+| Some short English reviews were ignored | "Does not fit my phone." now counts as a complaint: 98% of short English complaints are recognised, before 84% (`docs/data_sources.md`). Only for reviews imported from now on: the demo's database still has the old labels | **Fixed**, demo data open |
+| Very short reviews without a clear English word are ignored | "Junk", "Poor quality" | **Open** |
+| Only English is analysed | Hindi reviews are stored but ignored. Reviews that mix Hindi and English are ignored or read as English, and how well that works is not measured | **Open** |
 | Small products get no alerts | An alert needs about 60 recent reviews and 120 from the year before | By design |
 
 ## Only a demo, or not proven

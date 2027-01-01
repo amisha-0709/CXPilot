@@ -48,8 +48,25 @@ Output (git-ignored) goes to `datasets/processed/amazon_reviews_2023_sample/`:
 | first_available_date (product) | details "Date First Available" | Proxy for launch date (Launch Pulse) |
 | product_version | none | The source has no version field |
 | country | none | Not provided; never inferred from language |
-| language, language_confidence | Lingua, 12 candidate languages | `und` when text has fewer than 12 letters or confidence is below 0.6 |
+| language, language_confidence | Lingua, 12 candidate languages | confidence of 0.6, or for short text clear signs of English (below); otherwise `und` |
 | quality_flags | derived | empty_text, short_text, non_english, language_undetermined, duplicate_text_same_reviewer |
+
+### Language of short reviews
+Lingua alone is unsure about short text, so a fixed confidence limit of 0.6 lost one in six short complaints. A short text now also counts
+as English when it has everyday words only English uses ("not", "my", "doesn't"), or when English is at least twice as likely as the second
+guess. A Hindi word written in English letters switches this off. Share of texts labelled English, on data not used to choose the rule:
+
+| Texts of at most 60 characters, 12 letters or more | Before | Now |
+|---|---|---|
+| English, 1 to 3 stars (691, Amazon Reviews 2023, Electronics) | 84.4% | 98.3% |
+| English review titles (2,902, Amazon multilingual reviews) | 74.7% | 95.5% |
+| Spanish, French and German review titles (8,429) | 0.1% | 0.3% |
+| Hindi in English letters, film chat (793, any length) | 39.0% | 39.5% |
+| Hindi in English letters, voice commands (3,000, any length) | 36.4% | 38.3% |
+
+Under 12 letters, 45 of 118 low-star reviews now count ("Did not fit"); one- and two-word ones without a clear English word ("Junk", "Poor
+quality") are still `und`. The last two rows show an older weakness this does not fix: text that mixes Hindi and English is often labelled
+English. The label is set at import, so reviews stored before this change keep the old one.
 
 ### Known limitations
 - Reviews end in 2023, so trends and launches are historical replays, not live monitoring.

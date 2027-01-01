@@ -765,7 +765,8 @@ def judgeme_import() -> None:
     if out["not_published"]:
         st.caption(f"{out['not_published']} of these reviews are not published on the store.")
     if out["non_english"]:
-        st.caption(f"{out['non_english']} are not in English; alerts and investigations use English reviews only.")
+        st.caption(f"{out['non_english']} are not in English, or too short to tell; alerts and "
+                   "investigations use English reviews only.")
     if out["rejected"]:
         st.dataframe(pd.DataFrame(out["rejected"]), hide_index=True)
 
