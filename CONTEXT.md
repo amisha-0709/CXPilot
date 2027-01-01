@@ -45,7 +45,7 @@ Written 27 December 2026, last checked 1 January 2027. For what works today, see
 | Other live connectors (Trustpilot etc.) | Not started |
 | Free public deployment | Live on Streamlit Community Cloud |
 
-There are 136 tests (`pytest`), all passing.
+There are 144 tests (`pytest`), all passing.
 
 ---
 
@@ -139,7 +139,7 @@ backend/
   api/
     main.py                      FastAPI app and all routes (see §11)
     services.py                  background-task wiring
-  tests/                         136 tests (see §13)
+  tests/                         144 tests (see §13)
 
 frontend/streamlit_app.py        7-page web app (calls the API only)
 frontend/assets/                 logo, icon and small CSS additions
@@ -614,7 +614,7 @@ There are 7 pages. The app uses only the API.
 
 ---
 
-## 13. Tests (`backend/tests/`, 136 tests)
+## 13. Tests (`backend/tests/`, 144 tests)
 
 | File | Covers |
 |---|---|
@@ -622,7 +622,7 @@ There are 7 pages. The app uses only the API.
 | `test_text_and_language.py` | Cleaning; Lingua `und` rules |
 | `test_chunking.py` | Passage splitting and offsets |
 | `test_review_store.py` | Loads, idempotency, workspace isolation, hybrid search |
-| `test_investigation_graph.py` | Graph paths, verifier (citations and numbers), baseline window, unrated reviews, interrupt/resume, isolation, retries |
+| `test_investigation_graph.py` | Graph paths, verifier (citations and numbers), baseline window, unrated reviews, interrupt/resume, decisions cut short or made twice, isolation, retries |
 | `test_actions.py` | Action state machine and audit |
 | `test_topics_alerts.py` (17) | Tagger mechanics (including `EncoderScorer` with a fake encoder), trends, Fisher, BH, rules, episodes |
 | `test_topic_model_regression.py` | The **real published encoder** on the mock ground truth: praise untagged, every planted complaint tagged, praise next to a complaint adds nothing, revision pinned |

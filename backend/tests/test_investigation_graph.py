@@ -554,3 +554,89 @@ def test_malformed_llm_output_is_retryable_and_output_is_capped(monkeypatch):
     finally:
         monkeypatch.undo()
         llm.get_settings.cache_clear()
+
+
+def _waiting(db_engine, cp, ws):
+    out = start_investigation(deps(db_engine, FakePlanner(BATTERY_PLAN), FakeAnalyst(ANALYSIS)), cp,
+                              workspace_id=ws, question="Battery problems?")
+    assert out.status == "awaiting_approval"
+    return out.investigation_id, out.state["action_id"]
+
+
+def _decide(db_engine, cp, ws, inv, decision):
+    return resume_investigation(deps(db_engine, FakePlanner(BATTERY_PLAN), FakeAnalyst(ANALYSIS)), cp, workspace_id=ws,
+                                investigation_id=inv, decision=ApprovalDecision(decision=decision, reviewer="lead"))
+
+
+def _decisions(db_engine, ws, action_id):
+    with session_scope(db_engine) as s:
+        return [e.to_status for e in actions.history(s, ws, action_id) if e.to_status in ("approved", "rejected")]
+
+
+@pytest.mark.parametrize("dies_in", ["apply", "finalize"])
+@pytest.mark.parametrize("then", ["open", "same", "opposite"])
+def test_a_decision_cut_short_by_a_crash_is_finished_once(db_engine, checkpointer, seeded, monkeypatch, dies_in, then):
+    from backend.agents import graph as graph_module
+
+    inv, action_id = _waiting(db_engine, checkpointer, seeded)
+    real, calls = graph_module.session_scope, []
+
+    def dying(engine):  # apply opens the first session after a decision, finalize the second
+        calls.append(1)
+        if len(calls) == ("apply", "finalize").index(dies_in) + 1:
+            raise SystemExit("process killed")
+        return real(engine)
+
+    monkeypatch.setattr(graph_module, "session_scope", dying)
+    with pytest.raises(SystemExit):
+        _decide(db_engine, checkpointer, seeded, inv, "approve")
+    monkeypatch.setattr(graph_module, "session_scope", real)
+
+    if then == "open":
+        d = deps(db_engine, FakePlanner(BATTERY_PLAN), FakeAnalyst(ANALYSIS))
+        assert get_investigation(d, checkpointer, seeded, inv).status == "completed"
+    elif then == "same":
+        assert _decide(db_engine, checkpointer, seeded, inv, "approve").status == "completed"
+    else:
+        with pytest.raises(ValueError, match="already decided"):
+            _decide(db_engine, checkpointer, seeded, inv, "reject")
+    with session_scope(db_engine) as s:
+        action = actions.get_action(s, seeded, action_id)
+        assert action.status == "approved" and "in_progress" in actions.allowed_next(s, action)
+    assert _decisions(db_engine, seeded, action_id) == ["approved"]
+
+
+def test_two_opposite_decisions_at_once_count_as_one(db_engine, seeded):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+
+    url = db_engine.url.render_as_string(hide_password=False)
+    for _ in range(5):
+        with postgres_checkpointer(url) as cp:
+            inv, action_id = _waiting(db_engine, cp, seeded)
+        together = Barrier(2)
+
+        def decide(decision):
+            with postgres_checkpointer(url) as cp:
+                together.wait()
+                try:
+                    return _decide(db_engine, cp, seeded, inv, decision).status
+                except ValueError:
+                    return "refused"
+
+        with ThreadPoolExecutor(2) as pool:
+            assert sorted(pool.map(decide, ["approve", "reject"])) == ["completed", "refused"]
+        assert len(_decisions(db_engine, seeded, action_id)) == 1
+
+
+def test_a_fix_decided_by_hand_after_a_failed_run_is_not_decided_again(db_engine, checkpointer, seeded):
+    inv, action_id = _waiting(db_engine, checkpointer, seeded)
+    with session_scope(db_engine) as s:
+        s.get(Investigation, (seeded, inv)).status = "failed"
+    with session_scope(db_engine) as s:
+        for status in ("approved", "in_progress"):
+            actions.transition(s, seeded, action_id, status, actor="lead")
+    with pytest.raises(ValueError, match="already decided"):
+        _decide(db_engine, checkpointer, seeded, inv, "reject")
+    with session_scope(db_engine) as s:
+        assert actions.get_action(s, seeded, action_id).status == "in_progress"

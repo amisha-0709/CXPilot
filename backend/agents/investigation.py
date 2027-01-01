@@ -14,12 +14,14 @@ from typing import Any, Iterator
 
 from langgraph.checkpoint.postgres import PostgresSaver
 from langgraph.types import Command
+from sqlalchemy import text
 from sqlalchemy.engine import make_url
 
 from backend.agents.graph import InvestigationDeps, build_graph
 from backend.agents.schemas import ApprovalDecision, InvestigationScope
 from backend.database.models import Investigation
 from backend.database.session import session_scope
+from backend.services import actions
 
 
 @dataclass
@@ -91,6 +93,27 @@ def start_investigation(
     return _outcome(graph, config, investigation_id)
 
 
+@contextmanager
+def _decision_lock(deps: InvestigationDeps, thread_id: str, *, wait: bool) -> Iterator[bool]:
+    """One process at a time carries out a decision on an investigation. The database frees the lock if it dies."""
+    call = "pg_advisory_xact_lock" if wait else "pg_try_advisory_xact_lock"
+    with deps.engine.begin() as conn:
+        got = conn.scalar(text(f"SELECT {call}(hashtextextended(:id, 0))"), {"id": thread_id})
+        yield wait or bool(got)
+
+
+def _decided_but_unfinished(snapshot) -> bool:
+    """A decision was saved, but the process stopped before it was carried out completely."""
+    return bool(snapshot.next and not snapshot.interrupts and snapshot.values.get("decision"))
+
+
+def _action_moved_on(deps: InvestigationDeps, workspace_id: str, action_id: str | None) -> bool:
+    """After a failed run a person may already have decided on the action itself."""
+    with session_scope(deps.engine) as s:
+        a = actions.get_action(s, workspace_id, action_id)
+        return a.status != "pending_approval" and not actions.waits_for_investigation(s, a)
+
+
 def resume_investigation(
     deps: InvestigationDeps,
     checkpointer,
@@ -99,15 +122,29 @@ def resume_investigation(
     investigation_id: str,
     decision: ApprovalDecision,
 ) -> InvestigationOutcome:
+    """Record a person's decision and carry it out, once. A decision saved earlier but cut short is finished first."""
     graph = build_graph(deps, checkpointer)
     config = _thread(workspace_id, investigation_id)
-    snapshot = graph.get_state(config)
-    if not snapshot.values or snapshot.values.get("workspace_id") != workspace_id:
-        raise KeyError(f"investigation {investigation_id} not found in workspace {workspace_id}")
-    if not snapshot.interrupts:
-        raise ValueError(f"investigation {investigation_id} is not awaiting approval")
+    with _decision_lock(deps, config["configurable"]["thread_id"], wait=True):
+        snapshot = graph.get_state(config)
+        if not snapshot.values or snapshot.values.get("workspace_id") != workspace_id:
+            raise KeyError(f"investigation {investigation_id} not found in workspace {workspace_id}")
+        unfinished = _decided_but_unfinished(snapshot)
+        if not (snapshot.interrupts or unfinished):
+            raise ValueError(f"investigation {investigation_id} is not awaiting approval")
+        if _action_moved_on(deps, workspace_id, snapshot.values.get("action_id")):
+            raise ValueError("this fix was already decided on the Actions page")
+        out = _carry_out(graph, config, deps, workspace_id, investigation_id,
+                         None if unfinished else Command(resume=decision.model_dump()))
+    if unfinished and out.status != "failed" and snapshot.values["decision"]["decision"] != decision.decision:
+        raise ValueError(f"investigation {investigation_id} was already decided: {snapshot.values['decision']['decision']}")
+    return out
+
+
+def _carry_out(graph, config: dict, deps: InvestigationDeps, workspace_id: str, investigation_id: str,
+               command: Command | None) -> InvestigationOutcome:
     try:
-        graph.invoke(Command(resume=decision.model_dump()), config)
+        graph.invoke(command, config)  # None continues from the last checkpoint
     except Exception as exc:
         _mark_failed(deps, workspace_id, investigation_id, f"{type(exc).__name__}: {exc}")
         return InvestigationOutcome(investigation_id, "failed", {}, error=str(exc))
@@ -117,6 +154,15 @@ def resume_investigation(
 def get_investigation(deps: InvestigationDeps, checkpointer, workspace_id: str, investigation_id: str) -> InvestigationOutcome:
     graph = build_graph(deps, checkpointer)
     config = _thread(workspace_id, investigation_id)
-    if graph.get_state(config).values.get("workspace_id") != workspace_id:
+    snapshot = graph.get_state(config)
+    if snapshot.values.get("workspace_id") != workspace_id:
         raise KeyError(f"investigation {investigation_id} not found in workspace {workspace_id}")
+    if _decided_but_unfinished(snapshot):
+        # Opening it is how a person gets here from the stuck action, so finish the saved decision now,
+        # unless another process is busy with it.
+        with _decision_lock(deps, config["configurable"]["thread_id"], wait=False) as mine:
+            if mine and _decided_but_unfinished(graph.get_state(config)) and not _action_moved_on(
+                deps, workspace_id, snapshot.values.get("action_id")
+            ):
+                return _carry_out(graph, config, deps, workspace_id, investigation_id, None)
     return _outcome(graph, config, investigation_id)
