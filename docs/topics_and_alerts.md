@@ -157,8 +157,8 @@ reviews without a complaint. All are invented, and each has an English twin with
 - **Two things fail, and both must be fixed.** Reading every review would lift 7% only to 13%, because the topic model was trained on English: it
   misses even "Sound quality bahut kharab hai." A perfect topic model alone would reach at most 15%, because the rest is never read.
   Of the 93 misses, 79 fail at both steps.
-- **Other Hinglish text is read as English more often,** about 39% (`docs/data_sources.md`), so 7% may be low for real reviews. The topic model
-  still limits it to about 13%.
+- **Other Hinglish text is read as English more often,** about 39% (`docs/data_sources.md`), so 7% may be low for real reviews. On this set,
+  the topic model still limits it to 13%; on real Hinglish reviews nothing is measured yet.
 - **No false alarms as imported today** in the 20 reviews without a complaint. That is few, so the true share could be up to 16%.
 - **What it does not show:** the sentences are short, clear and written by one AI author. Real reviews are messier, so read the gap between the
   two columns, not the 90%: on real English passages the model finds 66% of complaints (above). A Hindi speaker has not checked the set yet.
