@@ -43,23 +43,31 @@ CLEAR_LEAD = 2  # English counts when it is this many times as likely as the sec
 UNDETERMINED = "und"
 
 # Everyday words that the other candidate languages do not use. Words that they share with English are left out
-# on purpose ("me", "no", "was", "in", "a", "the" for Hindi "tha/the"), because they prove nothing.
+# on purpose, because they prove nothing: "me", "no", "was", "in", "also" and "still" (German), "but" (French), "of" (Dutch).
 ENGLISH_WORDS = frozenset(
     """
-    not doesnt dont didnt isnt wasnt wont cant cannot couldnt wouldnt arent werent havent hasnt does did its ive youre
-    theyre thats it my mine your our they their them this that these those and but because if when while than then
-    of for with from out off into after before without about over under down were be been being have had would could
-    should very too just only really any some every each other another more most much many never again still also
-    what which who how why where there here
+    not doesnt dont didnt isnt wasnt wont cant cannot couldnt wouldnt arent werent havent hasnt does did its ive
+    youre theyre thats it my mine your our they their them this that these those and because if when while than
+    then with from out off into before without about down were be being have would could should very too just
+    only really any some every each other another more much many never again what which who how why where there
+    here
     """.split()
 )
 # Hindi is often written in English letters, mixed with English words. One of these means: do not guess English.
-# Hindi words that are also English ("main", "hum", "par", "are") are left out.
+# Picked from common words in mixed Hindi-English text that (almost) never occur in 57,000 English reviews, plus usual
+# complaint words ("kharab", "bekar"). Hindi words that are also English ("main", "hum", "par", "are") are left out.
 HINDI_WORDS = frozenset(
     """
-    hai hain hein hoon hun hu tha thi kya nahi nahin nhi mujhe muje mera meri mere ka ki ke ko se ne aur ye yeh wo woh
-    voh bhi bahut bohot kar karna karo kuch aap ek toh tho liye wala wali raha rahi gaya gayi accha acha acchi haan han
-    koi sab apna apne jo kab kaise kyun kyu abhi phir iska uska isme
+    hai hain hein hoon hun hu tha thi kya nahi nahin nhi mujhe muje mera meri mere ka ki ke ko se ne aur ye yeh
+    wo woh voh bhi bahut bohot kar karna karo kuch aap ek toh liye wala wali raha rahi gaya gayi accha acha
+    acchi haan han koi sab apna apne jo kab kaise kyun kyu abhi phir iska uska isme mein kare kiya karne mai
+    baare aaj tak lagta laga lekin yaad yah kal tum jab karta karti karte mei dekha kitna agar hoga hone chahiye
+    tarah ise paas saath sath rahe diya uske kaafi kafi pata hota thoda sakta sakte pehle pahle baad kaam kabhi
+    hua hui huva din jyada zyada itna mila milta baar bilkul achha achchha achi naya kam sirf bana liya gaye
+    mahine saal hamesha kyunki kyonki bada bahar bura buri sahi thik theek bhai bohat chal chala chalta chalti
+    karke iske isse usse unka sabse kharab kharaab khrab bekar bekaar bakwas jaldi khatam paisa paise gya gyi
+    ghatiya kharid kharida kharidna toot tuta tuti dikkat ekdum wapas vapas barbad faltu ganda gandi mehnga
+    mehenga sasta nakli pura poora pasand matlab samay
     """.split()
 )
 _WORD = re.compile(r"[^\W\d_]+(?:'[^\W\d_]+)*")

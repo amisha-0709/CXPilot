@@ -33,7 +33,8 @@ def test_short_english_complaints_count_as_english():
 
 def test_short_text_in_another_language_is_never_called_english():
     texts = ["No me funcionó", "No sirve para nada", "Muy pequeño", "Ne marche pas", "Trop petit", "Funktioniert nicht",
-             "Zu klein", "Akku kaputt", "bahut kharab hai", "ye phone mein fit nahi hai", "kaam nahi karta"]
+             "Zu klein", "Akku kaputt", "Läuft still", "Steht still", "Also gut", "Mauvais but", "Kapot of stuk", "bahut kharab hai",
+             "Sound quality kharab", "Quality bekar", "Camera quality bakwas", "Battery jaldi khatam", "Very bekar", "ye phone mein fit nahi hai", "kaam nahi karta"]
     assert "en" not in _languages(texts).values(), _languages(texts)
 
 

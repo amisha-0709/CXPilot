@@ -58,15 +58,18 @@ guess. A Hindi word written in English letters switches this off. Share of texts
 
 | Texts of at most 60 characters, 12 letters or more | Before | Now |
 |---|---|---|
-| English, 1 to 3 stars (691, Amazon Reviews 2023, Electronics) | 84.4% | 98.3% |
-| English review titles (2,902, Amazon multilingual reviews) | 74.7% | 95.5% |
+| English, 1 to 3 stars (691, Amazon Reviews 2023, Electronics) | 84.4% | 98.0% |
+| English review titles (2,902, Amazon multilingual reviews) | 74.7% | 95.0% |
 | Spanish, French and German review titles (8,429) | 0.1% | 0.3% |
-| Hindi in English letters, film chat (793, any length) | 39.0% | 39.5% |
-| Hindi in English letters, voice commands (3,000, any length) | 36.4% | 38.3% |
+| Hindi in English letters, film chat (793, any length) | 39.0% | 39.2% |
+| Hindi in English letters, voice commands (1,473, any length) | 38.4% | 39.4% |
 
-Under 12 letters, 45 of 118 low-star reviews now count ("Did not fit"); one- and two-word ones without a clear English word ("Junk", "Poor
-quality") are still `und`. The last two rows show an older weakness this does not fix: text that mixes Hindi and English is often labelled
-English. The label is set at import, so reviews stored before this change keep the old one.
+Under 12 letters, 42 of 118 low-star reviews now count ("Did not fit"); one- and two-word ones without a clear English word ("Junk", "Poor
+quality") are still `und`.
+
+The Hindi word list cannot be complete: "Delivery late thi" is labelled English, "Product ekdum ghatiya" is not. And the last two rows show an
+older weakness this does not fix: text that mixes Hindi and English is often labelled English. The label is set at import, so reviews stored
+before this change keep the old one.
 
 ### Known limitations
 - Reviews end in 2023, so trends and launches are historical replays, not live monitoring.
