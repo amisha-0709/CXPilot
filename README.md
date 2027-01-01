@@ -97,7 +97,7 @@ In `.env`, set `LLM_ENABLED=true` and fill in one key: `CXPILOT_ANTHROPIC_API_KE
 
 ## Run the tests
 
-The tests make a temporary database and delete it afterwards.
+The tests make temporary databases and delete them afterwards. They also start the real API and open every page of the web app, so they need the database from step 5. The AI is a stand-in, so they cost nothing.
 
 Mac or Linux:
 ```bash

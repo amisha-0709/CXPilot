@@ -1,0 +1,18 @@
+{
+  "watch": {
+    "repairs": {
+      "from": "repairs",
+      "title": "Share of changes that were repairs",
+      "max": 50,
+      "unit": "%",
+      "why": "More repairing than building: the check or the review lets too much through."
+    },
+    "taken-back": {
+      "from": "taken-back",
+      "title": "Changes taken back in 7 days",
+      "max": 2,
+      "unit": "",
+      "why": "Each one reached the main branch broken."
+    }
+  }
+}

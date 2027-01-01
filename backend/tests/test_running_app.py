@@ -1,0 +1,253 @@
+"""The check that uses the real program: starts the API as a server on a free port with a throwaway
+database, uses it over HTTP, opens the web pages against it, and stops it.
+
+Only the AI provider is replaced, by a small local server that answers like OpenRouter, so a run costs
+nothing. Unlike the other database tests this file fails, not skips, when Postgres is missing:
+a check that skipped the program must not look green.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import socket
+import subprocess
+import sys
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from types import SimpleNamespace
+
+import httpx
+import pytest
+from sqlalchemy import create_engine, text
+from sqlalchemy.engine import make_url
+
+from backend.tests.conftest import DEFAULT_TEST_URL, ROOT
+
+KEY = "check-key"
+HEAD = "review_id,sku,product,stars,date,review,category\n"
+KETTLE = "The kettle battery dies after three hours and it will not charge."
+CSV_A = HEAD + f"""low,KT-9,Acme Kettle,1,2025-01-03,{KETTLE},Kitchen
+high,KT-9,Acme Kettle,5,2025-01-04,Boils quickly and looks lovely on the counter.,Kitchen
+too-low,KT-9,Acme Kettle,0,2025-01-05,The battery is dead.,Kitchen
+too-high,KT-9,Acme Kettle,6,2025-01-06,The battery is superb.,Kitchen
+"""
+CSV_B = HEAD + "only,LP-1,Other Brand Lamp,2,2025-01-03,The lamp battery dies after two days and then it will not turn on.,Lighting\n"
+
+PLAN = {"search_queries": ["battery dies quickly"], "rating_focus": "all", "reasoning": "battery complaints"}
+ANALYSIS = {
+    "summary": "A customer reports that the battery dies.",
+    "findings": [
+        {"statement": "The battery dies early for a customer.", "evidence": ["E1"], "confidence": "low"},
+        {"statement": "Invented source.", "evidence": ["E99"], "confidence": "high"},
+        {"statement": "73% of customers complain about the battery.", "evidence": ["E1"], "confidence": "high"},
+    ],
+    "uncertainty": "Very few reviews.",
+    "recommended_action": {"title": "Test the battery", "description": "Reproduce the fault.", "department": "Quality",
+                           "priority": "high", "next_step": "Test returned units.", "evidence": ["E1"]},
+}
+
+
+class FakeAI(BaseHTTPRequestHandler):
+    """Answers chat completions with the tool call the app asked for."""
+
+    def do_POST(self):
+        body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        name = body["tools"][0]["function"]["name"]
+        call = {"id": "call_1", "type": "function",
+                "function": {"name": name, "arguments": json.dumps(PLAN if name == "RetrievalPlan" else ANALYSIS)}}
+        out = json.dumps({
+            "id": "x", "object": "chat.completion", "created": 0, "model": "stand-in",
+            "choices": [{"index": 0, "finish_reason": "tool_calls",
+                         "message": {"role": "assistant", "content": None, "tool_calls": [call]}}],
+            "usage": {"prompt_tokens": 1, "completion_tokens": 1, "total_tokens": 2},
+        }).encode()
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(out)))
+        self.end_headers()
+        self.wfile.write(out)
+
+    def log_message(self, *args):
+        pass
+
+
+def _free_port() -> int:
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
+def _start_api(folder, db_url: str, **settings: str) -> tuple[subprocess.Popen, str]:
+    """The API as a person starts it, but never with their keys or .env (it is read from the working folder)."""
+    private = ("API_KEY", "LLM_", "DATABASE_URL", "CXPILOT_")
+    env = {k: v for k, v in os.environ.items() if not any(p in k for p in private)}
+    env |= {"PYTHONPATH": str(ROOT), "DATABASE_URL": db_url, "NO_PROXY": "127.0.0.1", "no_proxy": "127.0.0.1", **settings}
+    port = _free_port()
+    log = folder / f"api-{port}.log"
+    with open(log, "w") as out:
+        proc = subprocess.Popen([sys.executable, "-m", "uvicorn", "backend.api.main:app", "--port", str(port)],
+                                cwd=folder, env=env, stdout=out, stderr=subprocess.STDOUT)
+    url = f"http://127.0.0.1:{port}"
+    for _ in range(240):
+        try:
+            if proc.poll() is None and httpx.get(f"{url}/health", trust_env=False).status_code == 200:
+                return proc, url
+        except httpx.TransportError:
+            pass
+        if proc.poll() is not None:
+            break
+        time.sleep(0.25)
+    proc.kill()
+    proc.wait()
+    pytest.fail(f"the API did not start:\n{log.read_text()[-3000:]}")
+
+
+@pytest.fixture(scope="module")
+def app(tmp_path_factory):
+    folder = tmp_path_factory.mktemp("app")
+    base = make_url(os.environ.get("TEST_DATABASE_URL", DEFAULT_TEST_URL))
+    url = base.set(database=f"{base.database}_app")
+    admin = create_engine(base.set(database="postgres"), isolation_level="AUTOCOMMIT")
+
+    def sql(*statements: str) -> None:
+        with admin.connect() as conn:
+            for s in statements:
+                conn.execute(text(s))
+
+    drop = f'DROP DATABASE IF EXISTS "{url.database}" WITH (FORCE)'
+    try:
+        sql(drop, f'CREATE DATABASE "{url.database}"')
+    except Exception as exc:
+        pytest.fail(f"The check needs Postgres with pgvector (see README.md, TEST_DATABASE_URL): {exc}")
+
+    ai = ThreadingHTTPServer(("127.0.0.1", 0), FakeAI)
+    threading.Thread(target=ai.serve_forever, daemon=True).start()
+    started: list[subprocess.Popen] = []
+    try:
+        db_url = url.render_as_string(hide_password=False)
+        subprocess.run([sys.executable, "-m", "alembic", "-c", str(ROOT / "alembic.ini"), "upgrade", "head"], cwd=ROOT,
+                       env={**os.environ, "DATABASE_URL": db_url}, check=True, capture_output=True)
+        proc, private = _start_api(folder, db_url, CXPILOT_API_KEY=KEY, LLM_PROVIDER="openrouter", LLM_API_KEY="stand-in",
+                                   LLM_BASE_URL=f"http://127.0.0.1:{ai.server_port}/v1")
+        started.append(proc)
+        proc, public = _start_api(folder, db_url, CXPILOT_ENV="demo", LLM_ENABLED="false")
+        started.append(proc)
+        with httpx.Client(base_url=private, headers={"X-API-Key": KEY}, timeout=180, trust_env=False) as http:
+            first = {ws: _import(http, ws, csv) for ws, csv in (("brand-a", CSV_A), ("brand-b", CSV_B))}
+            yield SimpleNamespace(http=http, private=private, public=public, first=first)
+    finally:
+        for proc in started:
+            proc.terminate()
+        for proc in started:
+            try:
+                proc.wait(timeout=15)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+                proc.wait()
+        ai.shutdown()
+        ai.server_close()
+        sql(drop)
+        admin.dispose()
+
+
+def _import(http: httpx.Client, ws: str, csv: str) -> dict:
+    r = http.post(f"/workspaces/{ws}/imports/csv", files={"file": ("reviews.csv", csv, "text/csv")})
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def test_nothing_is_readable_without_the_right_key(app):
+    for path in ("/workspaces", "/topics", "/workspaces/brand-a/overview", "/workspaces/brand-a/reviews/search?q=battery"):
+        for headers in ({}, {"X-API-Key": KEY[:-1]}, {"X-API-Key": KEY + "x"}):
+            assert httpx.get(app.private + path, headers=headers, trust_env=False).status_code == 401, (path, headers)
+        assert app.http.get(path).status_code == 200
+
+
+def test_import_keeps_ratings_1_to_5_and_never_changes_a_stored_review(app):
+    first = app.first["brand-a"]
+    assert first["inserted"] == 2, first
+    assert [r["reason"] for r in first["rejected"]] == ["rating must be a number from 1 to 5"] * 2
+    again = _import(app.http, "brand-a", CSV_A.replace(KETTLE, "Changed: the kettle battery is perfect."))
+    assert (again["inserted"], again["skipped_existing"]) == (0, 2)
+    hits = app.http.get("/workspaces/brand-a/reviews/search", params={"q": "battery dies"}).json()
+    found = " ".join(h["excerpt"] for h in hits)
+    assert "dies after three hours" in found and "Changed" not in found
+    assert app.http.get("/workspaces/brand-a/overview").json()["reviews"] == 2
+
+
+def test_a_brand_never_sees_another_brands_reviews(app):
+    for ws, own, other in (("brand-a", "Acme Kettle", "Other Brand Lamp"), ("brand-b", "Other Brand Lamp", "Acme Kettle")):
+        names = {h["product_name"] for h in app.http.get(f"/workspaces/{ws}/reviews/search", params={"q": "battery dies", "k": 50}).json()}
+        assert own in names and other not in names
+        assert {p["product_name"] for p in app.http.get(f"/workspaces/{ws}/products").json()} == {own}
+
+
+def test_ai_claims_are_checked_and_a_person_approves_the_fix_once(app):
+    ws = "/workspaces/brand-a"
+    r = app.http.post(f"{ws}/investigations", json={"question": "Why does the battery die?"})
+    assert r.status_code == 202, r.text
+    inv = f"{ws}/investigations/{r.json()['investigation_id']}"
+    for _ in range(240):
+        detail = app.http.get(inv).json()
+        if detail["status"] != "running":
+            break
+        time.sleep(0.25)
+    assert detail["status"] == "awaiting_approval", detail
+    # The invented source and the invented 73% are gone; the supported claim stays.
+    assert [f["statement"] for f in detail["analysis"]["findings"]] == ["The battery dies early for a customer."]
+
+    action = f"{ws}/actions/{detail['action_id']}"
+    for status in ("approved", "in_progress", "resolved"):
+        assert app.http.post(action, json={"to_status": status, "actor": "someone"}).status_code == 409, status
+    assert app.http.get(action).json()["status"] == "pending_approval"
+    other = app.http.get(f"/workspaces/brand-b/actions/{detail['action_id']}")
+    assert other.status_code == 404
+
+    decision = {"decision": "approve", "reviewer": "lead"}
+    assert app.http.post(f"{inv}/decision", json=decision).status_code == 200
+    assert app.http.get(action).json()["status"] == "approved"
+    assert app.http.post(f"{inv}/decision", json=decision).status_code == 409
+    assert app.http.get(action).json()["status"] == "approved"
+
+
+PAGES = ("overview", "alerts", "topics", "launches", "investigations", "actions", "import")
+
+
+@pytest.fixture
+def open_page(app, monkeypatch):
+    """Runs the real web app script for one page, without a browser."""
+    import streamlit as st
+    from streamlit.testing.v1 import AppTest
+
+    before = dict(os.environ)  # the web app loads .env into the environment
+    navigation = st.navigation
+
+    def go(page: str, api: str):
+        os.environ.update(CXPILOT_API_URL=api, CXPILOT_API_KEY=KEY, CXPILOT_WORKSPACE="brand-a", NO_PROXY="127.0.0.1", no_proxy="127.0.0.1")
+        monkeypatch.setattr(st, "navigation", lambda pages: navigation([p for p in pages if (p.url_path or "overview") == page]))
+        st.cache_data.clear()
+        at = AppTest.from_file(str(ROOT / "frontend/streamlit_app.py"), default_timeout=60).run()
+        assert not at.exception and not at.error, (page, at.exception, at.error)
+        return at
+
+    yield go
+    st.cache_data.clear()
+    os.environ.clear()
+    os.environ.update(before)
+
+
+@pytest.mark.parametrize("page", PAGES)
+def test_every_page_opens(open_page, app, page):
+    assert open_page(page, app.private).main.children, "the page is empty"
+
+
+def test_the_public_demo_never_asks_for_a_stores_token(open_page, app):
+    def token_fields(api):
+        return [t.label for t in open_page("import", api).text_input if "token" in t.label.lower()]
+
+    assert token_fields(app.private) == ["Private API token"]
+    assert token_fields(app.public) == []
+    warnings = [w.value for w in open_page("import", app.public).warning]
+    assert any("don't use real customer reviews" in w for w in warnings)

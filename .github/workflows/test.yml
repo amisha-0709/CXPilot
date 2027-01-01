@@ -1,0 +1,36 @@
+# The one check of the project, from a fresh copy: see "Check your work" in AGENTS.md.
+name: Tests
+on: push  # every branch, so a change is proven before it reaches main
+permissions:
+  contents: read
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  pytest:
+    name: Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    services:
+      db:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: cxpilot
+          POSTGRES_PASSWORD: cxpilot
+        ports: ["5433:5432"]
+        options: --health-cmd "pg_isready -U cxpilot" --health-interval 5s --health-timeout 5s --health-retries 12
+    env:
+      TEST_DATABASE_URL: postgresql+psycopg://cxpilot:cxpilot@127.0.0.1:5433/cxpilot_test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/huggingface
+          key: models-${{ hashFiles('backend/intelligence/topic_model.json', 'backend/config/settings.py', 'backend/intelligence/reranking.py') }}
+      - run: pip install torch --index-url https://download.pytorch.org/whl/cpu
+      - run: pip install -r requirements.txt
+      - run: pytest -rs
