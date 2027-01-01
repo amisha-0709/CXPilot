@@ -60,7 +60,7 @@ def translate(texts: list[str]) -> list[str]:
     for i in range(0, len(texts), 16):
         batch = tok(texts[i : i + 16], return_tensors="pt", padding=True)
         with torch.inference_mode():
-            ids = model.generate(**batch, forced_bos_token_id=tok.get_lang_id("en"), num_beams=1, max_new_tokens=128)
+            ids = model.generate(**batch, forced_bos_token_id=tok.get_lang_id("en"), num_beams=1, max_new_tokens=128)  # the card uses 4: slower, same result here
         out += [t.strip() for t in tok.batch_decode(ids, skip_special_tokens=True)]
     print(f"Translated {len(texts)} reviews, {(time.time() - started) / len(texts):.2f} seconds each")
     return out
@@ -89,8 +89,8 @@ def main() -> None:
         kinds.append("translated")
         for r, text in zip(rows, translate([r["hinglish"] for r in rows])):
             r["translated"] = text
-        hindi = sum(bool(HINDI_WORDS & set(re.findall(r"[a-z]+", r["hinglish"].lower()))) for r in rows)
-        print(f"Has a word from HINDI_WORDS, so the app could pick it for translation: {hindi} of {len(rows)}")
+            r["picked"] = bool(HINDI_WORDS & set(re.findall(r"[a-z]+", r["hinglish"].lower())))
+        print(f"Has a word from HINDI_WORDS, so the app could pick it for translation: {sum(r['picked'] for r in rows)} of {len(rows)}")
     tagger, embedder = load_tagger(), get_embedder()
     for kind in kinds:
         texts = [r[kind] for r in rows]
@@ -115,6 +115,9 @@ def main() -> None:
         print("  any topic if every one were read    ", share(sum(bool(r[f'{kind}_topics']) for r in bad), len(bad)))
         print("  false alarm, as imported today      ", share(sum(counted(r, kind) and bool(r[f'{kind}_topics']) for r in good), len(good)))
         print("  false alarm if every one were read  ", share(sum(bool(r[f'{kind}_topics']) for r in good), len(good)))
+    if opts.translate:  # the others are read as they are, like today
+        hits = sum(counted(r, k) and found(r, k) for r in bad for k in ["translated" if r["picked"] else "hinglish"])
+        print("  found if only the picked are translated ", share(hits, len(bad)))
 
     last = kinds[-1]  # the translation when there is one
     print(f"\nRight topic if read, by topic ({last} / English twin, of 5):")

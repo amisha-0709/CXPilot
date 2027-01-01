@@ -166,23 +166,26 @@ reviews without a complaint. All are invented, and each has an English twin with
 
 ### Would translating into English first help?
 An experiment, not in the app. Run it with `python scripts/evaluate_hinglish.py --translate`, on the same set. The translator is
-[indic-chat-mt-small](https://huggingface.co/altslate/indic-chat-mt-small): MIT licence, runs on our own server, and its settings were not tuned.
+[indic-chat-mt-small](https://huggingface.co/altslate/indic-chat-mt-small): MIT licence, and it runs on our own server.
 
-| Share of 100 complaints found | |
-|---|---|
-| Today | 7% |
-| **Translated first** | **81%** (95% interval 72% to 87%) |
-| Translated first, set rewritten in chat spelling ("nhi", "bhot", "h"; `--chat-spelling`) | 78% (69% to 85%) |
-| The English twins, about the most translation can reach | 90% |
+| Share of 100 complaints found | Every review translated | Only those picked by a Hindi word |
+|---|---|---|
+| Today, without translation | 7% | |
+| **Translated first** | **81%** (95% interval 72% to 87%) | **81%** |
+| The same in chat spelling ("nhi", "bhot", "h"; `--chat-spelling`) | 78% (69% to 85%) | **64%** (54% to 73%) |
+| The English twins, about the most translation can reach | 90% | |
 
-- **No false alarms** in the 20 reviews without a complaint. Of 250 real five-star reviews with an unknown language, 3 were tagged, the same as
-  without translation.
-- **Two other free models did worse:** hinglish-translator-0.6b and hinglish2english-qwen2.5-1.5b (both Apache 2.0) each reached 73%, and the
-  second raised 4 false alarms of 20. NLLB-200 was left out, because its licence forbids commercial use.
-- **It makes mistakes a customer would notice.** "Phone bahut hang hota hai" (the phone freezes) became "The phone is really hungry". So a
-  translation may be used to find the topic, but the original review must be what people see and what counts as evidence.
-- **Only Hindi may be sent to it.** It garbles Spanish and German: of 80 happy reviews, 6 were tagged as complaints, without it 1. Having a word
-  from `HINDI_WORDS` picks out all 120 reviews here, 97 of them in chat spelling, and 95% to 97% of two outside Hinglish sets.
+- **Picking the reviews is the weak spot.** Only Hindi may be sent to the translator: it garbles Spanish and German (of 80 happy reviews, 6 were
+  tagged as complaints, without it 1). A word from `HINDI_WORDS` picks all 120 reviews here, but 97 of them in chat spelling. It needs a
+  better Hindi check first, measured on other text than this set. On two outside Hinglish sets it picks 95% and 97%.
+- **False alarms:** none in the 20 reviews without a complaint. That is few, so the true share could be up to 16%. With the setting on the
+  model's card (4 beams, slower) it also finds 81, with 1 false alarm. 250 real five-star reviews with an unknown language gained no false alarm,
+  but those are English, so they only show that English is left alone.
+- **Two other free models did worse:** hinglish-translator-0.6b and hinglish2english-qwen2.5-1.5b (both Apache 2.0) each reached 73%, with
+  1 and 4 false alarms of 20. NLLB-200 was left out, because its licence forbids commercial use.
+- **It makes mistakes a customer would notice.** "Plug pighal gaya" (the plug melted) became "The plug has gone crazy." About 4 of the 81 hits
+  are luck: the topic is right, but the sentence is wrong. So a translation may be used to find the topic, but the original review must be
+  what people see and what counts as evidence.
 - **Cost:** 0.1 to 0.2 seconds a review on 2 to 4 processor cores, and 2.2 GB of extra memory, or 1.2 GB in half precision (fast only on newer
   processors). The free demo host has about 1 GB left (`docs/deployment.md`), so the demo could not run it as it is.
 - **Measured once by hand, not by the script:** the other two models, the five-star reviews, Spanish and German, the outside sets and the memory.
