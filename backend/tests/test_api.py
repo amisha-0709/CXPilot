@@ -162,3 +162,22 @@ def test_investigations_can_be_turned_off(client, monkeypatch, db_engine):
     assert client.get("/health").json()["llm_enabled"] is False
     r = client.post("/workspaces/demo_off/investigations", json={"question": "Why do ice makers fail?"})
     assert r.status_code == 503 and "turned off" in r.json()["detail"]
+
+
+def test_a_change_that_could_not_be_saved_is_never_answered_with_success(client, ws, monkeypatch):
+    """The answer must wait for the commit. Otherwise the next request can still see the old state."""
+    from contextlib import contextmanager
+
+    from backend.api import main
+
+    real = main.session_scope
+
+    @contextmanager
+    def commit_fails(engine):
+        with real(engine) as s:
+            yield s
+            raise RuntimeError("the database went away during the commit")
+
+    monkeypatch.setattr(main, "session_scope", commit_fails)
+    quiet = TestClient(app, raise_server_exceptions=False)
+    assert quiet.post(f"/workspaces/{ws[0]}/alerts/run", json={"as_of": "2022-02-01"}).status_code == 500

@@ -45,7 +45,7 @@ Written 27 December 2026, last checked 1 January 2027. For what works today, see
 | Other live connectors (Trustpilot etc.) | Not started |
 | Free public deployment | Live on Streamlit Community Cloud |
 
-There are 145 tests (`pytest`), all passing.
+There are 146 tests (`pytest`), all passing.
 
 ---
 
@@ -139,7 +139,7 @@ backend/
   api/
     main.py                      FastAPI app and all routes (see §11)
     services.py                  background-task wiring
-  tests/                         145 tests (see §13)
+  tests/                         146 tests (see §13)
 
 frontend/streamlit_app.py        7-page web app (calls the API only)
 frontend/assets/                 logo, icon and small CSS additions
@@ -614,7 +614,7 @@ There are 7 pages. The app uses only the API.
 
 ---
 
-## 13. Tests (`backend/tests/`, 145 tests)
+## 13. Tests (`backend/tests/`, 146 tests)
 
 | File | Covers |
 |---|---|

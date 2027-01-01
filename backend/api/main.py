@@ -56,13 +56,18 @@ def db(svc: Services = Depends(services)):
         yield s
 
 
+# "function": commit before the answer is sent. FastAPI's default commits after it, so a client could be told
+# "saved" and then read the old state, or never hear that the commit failed.
+DB = Depends(db, scope="function")
+
+
 def require_api_key(x_api_key: str | None = Header(default=None)) -> None:
     expected = get_settings().cxpilot_api_key
     if expected and not (x_api_key and hmac.compare_digest(x_api_key, expected)):
         raise HTTPException(401, "missing or invalid X-API-Key")
 
 
-def workspace(ws: str, session: Session = Depends(db)) -> str:
+def workspace(ws: str, session: Session = DB) -> str:
     if session.get(Workspace, ws) is None:
         raise HTTPException(404, f"workspace {ws} not found")
     return ws
@@ -120,7 +125,7 @@ def health() -> dict:
 
 
 @app.get("/workspaces", dependencies=[Depends(require_api_key)])
-def list_workspaces(session: Session = Depends(db)) -> list[dict]:
+def list_workspaces(session: Session = DB) -> list[dict]:
     return [_row(w, "workspace_id", "name") for w in session.scalars(select(Workspace).order_by(Workspace.workspace_id))]
 
 
@@ -133,7 +138,7 @@ def list_topics() -> list[dict]:
 
 
 @api.get("/overview")
-def overview(ws: str = Depends(workspace), session: Session = Depends(db)) -> dict:
+def overview(ws: str = Depends(workspace), session: Session = DB) -> dict:
     count = lambda model, *conds: session.scalar(select(func.count()).select_from(model).where(model.workspace_id == ws, *conds))  # noqa: E731
     first, last = session.execute(
         select(func.min(ReviewRecord.review_date), func.max(ReviewRecord.review_date)).where(ReviewRecord.workspace_id == ws)
@@ -161,7 +166,7 @@ def overview(ws: str = Depends(workspace), session: Session = Depends(db)) -> di
 
 
 @api.get("/products")
-def products(ws: str = Depends(workspace), category: str | None = None, session: Session = Depends(db)) -> list[dict]:
+def products(ws: str = Depends(workspace), category: str | None = None, session: Session = DB) -> list[dict]:
     q = select(ProductRecord).where(ProductRecord.workspace_id == ws)
     if category:
         q = q.where(ProductRecord.product_category == category)
@@ -176,7 +181,7 @@ def search(
     product_id: str | None = None,
     category: str | None = None,
     k: int = Query(10, le=50),
-    session: Session = Depends(db),
+    session: Session = DB,
     svc: Services = Depends(services),
 ) -> list[dict]:
     hits = review_store.search_reviews(
@@ -200,7 +205,7 @@ def _scope(product_id: str | None, category: str | None, date_from: date | None,
 @api.get("/topics/summary")
 def topics_summary(
     ws: str = Depends(workspace), product_id: str | None = None, category: str | None = None,
-    date_from: date | None = None, date_to: date | None = None, session: Session = Depends(db),
+    date_from: date | None = None, date_to: date | None = None, session: Session = DB,
 ) -> dict:
     rows = topic_summary(session, ws, **_scope(product_id, category, date_from, date_to))
     total = rows[0].total_reviews if rows else 0
@@ -213,7 +218,7 @@ def topics_summary(
 @api.get("/topics/{topic}/trend")
 def topic_trend(
     topic: str, ws: str = Depends(workspace), product_id: str | None = None, category: str | None = None,
-    date_from: date | None = None, date_to: date | None = None, session: Session = Depends(db),
+    date_from: date | None = None, date_to: date | None = None, session: Session = DB,
 ) -> list[dict]:
     if topic not in TOPIC_BY_KEY:
         raise HTTPException(404, f"unknown topic {topic}")
@@ -231,7 +236,7 @@ class AlertRunRequest(BaseModel):
 
 
 @api.post("/alerts/run")
-def alerts_run(body: AlertRunRequest, ws: str = Depends(workspace), session: Session = Depends(db), svc: Services = Depends(services)) -> dict:
+def alerts_run(body: AlertRunRequest, ws: str = Depends(workspace), session: Session = DB, svc: Services = Depends(services)) -> dict:
     rules = alert_service.AlertRules(recent_months=body.recent_months, baseline_months=body.baseline_months)
     r = alert_service.run_alerts(session, ws, body.as_of, tagger_version=svc.get("tagger").version, rules=rules)
     return {
@@ -244,7 +249,7 @@ def alerts_run(body: AlertRunRequest, ws: str = Depends(workspace), session: Ses
 @api.get("/alerts")
 def alerts_list(
     ws: str = Depends(workspace), status: str | None = None, as_of: date | None = None,
-    created_since: datetime | None = None, session: Session = Depends(db),
+    created_since: datetime | None = None, session: Session = DB,
 ) -> list[dict]:
     """``created_since`` lets a scheduled digest fetch only alerts it has not reported yet."""
     alerts = alert_service.list_alerts(session, ws, status=status, as_of=as_of)
@@ -262,7 +267,7 @@ def _alert(session: Session, ws: str, alert_id: str) -> Alert:
 
 
 @api.get("/alerts/{alert_id}")
-def alert_get(alert_id: str, ws: str = Depends(workspace), session: Session = Depends(db)) -> dict:
+def alert_get(alert_id: str, ws: str = Depends(workspace), session: Session = DB) -> dict:
     a = _alert(session, ws, alert_id)
     return {**_row(a, *ALERT_FIELDS), "topic_label": TOPIC_BY_KEY[a.topic].label, "evidence": _reviews(session, ws, a.evidence_review_ids)}
 
@@ -272,7 +277,7 @@ class StatusChange(BaseModel):
 
 
 @api.post("/alerts/{alert_id}/status")
-def alert_status(alert_id: str, body: StatusChange, ws: str = Depends(workspace), session: Session = Depends(db)) -> dict:
+def alert_status(alert_id: str, body: StatusChange, ws: str = Depends(workspace), session: Session = DB) -> dict:
     _alert(session, ws, alert_id)
     return _row(alert_service.set_status(session, ws, alert_id, body.status), *ALERT_FIELDS)
 
@@ -323,14 +328,14 @@ class InvestigationRequest(BaseModel):
 @api.post("/investigations", status_code=202)
 def investigation_start(
     body: InvestigationRequest, bg: BackgroundTasks, ws: str = Depends(workspace),
-    session: Session = Depends(db), svc: Services = Depends(services),
+    session: Session = DB, svc: Services = Depends(services),
 ) -> dict:
     return {"investigation_id": _queue_investigation(bg, svc, session, ws, body.question, body.scope), "status": "running"}
 
 
 @api.post("/alerts/{alert_id}/investigate", status_code=202)
 def alert_investigate(
-    alert_id: str, bg: BackgroundTasks, ws: str = Depends(workspace), session: Session = Depends(db), svc: Services = Depends(services)
+    alert_id: str, bg: BackgroundTasks, ws: str = Depends(workspace), session: Session = DB, svc: Services = Depends(services)
 ) -> dict:
     a = _alert(session, ws, alert_id)
     if a.investigation_id:
@@ -348,7 +353,7 @@ INVESTIGATION_FIELDS = ("investigation_id", "question", "scope", "status", "mode
 
 
 @api.get("/investigations")
-def investigations_list(ws: str = Depends(workspace), status: str | None = None, session: Session = Depends(db)) -> list[dict]:
+def investigations_list(ws: str = Depends(workspace), status: str | None = None, session: Session = DB) -> list[dict]:
     q = select(Investigation).where(Investigation.workspace_id == ws)
     if status:
         q = q.where(Investigation.status == status)
@@ -356,7 +361,7 @@ def investigations_list(ws: str = Depends(workspace), status: str | None = None,
 
 
 @api.get("/investigations/{investigation_id}")
-def investigation_get(investigation_id: str, ws: str = Depends(workspace), session: Session = Depends(db), svc: Services = Depends(services)) -> dict:
+def investigation_get(investigation_id: str, ws: str = Depends(workspace), session: Session = DB, svc: Services = Depends(services)) -> dict:
     row = session.get(Investigation, (ws, investigation_id))
     if row is None:
         raise HTTPException(404, f"investigation {investigation_id} not found")
@@ -374,7 +379,7 @@ def investigation_get(investigation_id: str, ws: str = Depends(workspace), sessi
 @api.post("/investigations/{investigation_id}/decision")
 def investigation_decide(
     investigation_id: str, body: ApprovalDecision, ws: str = Depends(workspace),
-    session: Session = Depends(db), svc: Services = Depends(services),
+    session: Session = DB, svc: Services = Depends(services),
 ) -> dict:
     from backend.agents.investigation import postgres_checkpointer, resume_investigation
 
@@ -393,7 +398,7 @@ def investigation_decide(
 
 @api.get("/actions")
 def actions_list(
-    ws: str = Depends(workspace), status: str | None = None, overdue: bool = False, session: Session = Depends(db)
+    ws: str = Depends(workspace), status: str | None = None, overdue: bool = False, session: Session = DB
 ) -> list[dict]:
     q = select(Action).where(Action.workspace_id == ws)
     if status:
@@ -407,7 +412,7 @@ def actions_list(
 @api.get("/actions/overdue-report")
 def actions_overdue_report(
     ws: str = Depends(workspace), escalate_after_days: int = Query(7, ge=1), today: date | None = None,
-    session: Session = Depends(db),
+    session: Session = DB,
 ) -> dict:
     """Overdue actions with reminder/escalation level and whether to notify now (see services/escalation.py)."""
     items = overdue_report(session, ws, today=today, rules=EscalationRules(escalate_after_days=escalate_after_days))
@@ -422,7 +427,7 @@ class ActionEventIn(BaseModel):
 
 
 @api.post("/actions/{action_id}/events", status_code=201)
-def action_event(action_id: str, body: ActionEventIn, ws: str = Depends(workspace), session: Session = Depends(db)) -> dict:
+def action_event(action_id: str, body: ActionEventIn, ws: str = Depends(workspace), session: Session = DB) -> dict:
     """Log a notification or comment in the action's audit trail (used by n8n after sending)."""
     try:
         action_service.record_event(session, ws, action_id, body.event_type, actor=body.actor, notes=body.notes)
@@ -432,7 +437,7 @@ def action_event(action_id: str, body: ActionEventIn, ws: str = Depends(workspac
 
 
 @api.get("/actions/{action_id}")
-def action_get(action_id: str, ws: str = Depends(workspace), session: Session = Depends(db)) -> dict:
+def action_get(action_id: str, ws: str = Depends(workspace), session: Session = DB) -> dict:
     try:
         a = action_service.get_action(session, ws, action_id)
     except KeyError as exc:
@@ -454,7 +459,7 @@ class ActionUpdate(BaseModel):
 
 
 @api.post("/actions/{action_id}")
-def action_update(action_id: str, body: ActionUpdate, ws: str = Depends(workspace), session: Session = Depends(db)) -> dict:
+def action_update(action_id: str, body: ActionUpdate, ws: str = Depends(workspace), session: Session = DB) -> dict:
     """Change status (validated, audited) and/or owner and due date. Approving or
     rejecting a proposed action goes through its investigation's decision endpoint, so the graph records it."""
     try:
@@ -483,7 +488,7 @@ def action_update(action_id: str, body: ActionUpdate, ws: str = Depends(workspac
 
 
 @api.get("/launch-pulse/candidates")
-def pulse_candidates(ws: str = Depends(workspace), days: int = 90, session: Session = Depends(db)) -> list[dict]:
+def pulse_candidates(ws: str = Depends(workspace), days: int = 90, session: Session = DB) -> list[dict]:
     return [{**c, "launch_date": c["launch_date"].isoformat()} for c in launch_pulse.launch_candidates(session, ws, launch_pulse.PulseRules(days=days))]
 
 
@@ -494,7 +499,7 @@ class PulseRequest(BaseModel):
 
 
 @api.post("/launch-pulse")
-def pulse_build(body: PulseRequest, ws: str = Depends(workspace), session: Session = Depends(db), svc: Services = Depends(services)) -> dict:
+def pulse_build(body: PulseRequest, ws: str = Depends(workspace), session: Session = DB, svc: Services = Depends(services)) -> dict:
     try:
         r = launch_pulse.build_report(session, ws, body.product_id, as_of=body.as_of,
                                       rules=launch_pulse.PulseRules(days=body.days), tagger_version=svc.get("tagger").version)
@@ -504,13 +509,13 @@ def pulse_build(body: PulseRequest, ws: str = Depends(workspace), session: Sessi
 
 
 @api.get("/launch-pulse")
-def pulse_list(ws: str = Depends(workspace), session: Session = Depends(db)) -> list[dict]:
+def pulse_list(ws: str = Depends(workspace), session: Session = DB) -> list[dict]:
     rows = session.scalars(select(LaunchReport).where(LaunchReport.workspace_id == ws).order_by(LaunchReport.created_at.desc()))
     return [_row(r, "report_id", "product_id", "product_label", "category", "launch_date", "days_covered", "status", "summary") for r in rows]
 
 
 @api.get("/launch-pulse/{report_id}")
-def pulse_get(report_id: str, ws: str = Depends(workspace), session: Session = Depends(db)) -> dict:
+def pulse_get(report_id: str, ws: str = Depends(workspace), session: Session = DB) -> dict:
     r = session.get(LaunchReport, (ws, report_id))
     if r is None:
         raise HTTPException(404, f"report {report_id} not found")
@@ -528,7 +533,7 @@ class PulseInvestigateRequest(BaseModel):
 @api.post("/launch-pulse/{report_id}/investigate", status_code=202)
 def pulse_investigate(
     report_id: str, body: PulseInvestigateRequest, bg: BackgroundTasks, ws: str = Depends(workspace),
-    session: Session = Depends(db), svc: Services = Depends(services),
+    session: Session = DB, svc: Services = Depends(services),
 ) -> dict:
     r = session.get(LaunchReport, (ws, report_id))
     if r is None:
