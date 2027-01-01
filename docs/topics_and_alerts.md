@@ -163,3 +163,27 @@ reviews without a complaint. All are invented, and each has an English twin with
 - **What it does not show:** the sentences are short, clear and written by one AI author. Real reviews are messier, so read the gap between the
   two columns, not the 90%: on real English passages the model finds 66% of complaints (above). A Hindi speaker has not checked the set yet.
   A review found two English twins (H007, H050) whose miss can be argued: 92% instead of 90%. The labels stay as written before the first run.
+
+### Would translating into English first help?
+An experiment, not in the app. Run it with `python scripts/evaluate_hinglish.py --translate`, on the same set. The translator is
+[indic-chat-mt-small](https://huggingface.co/altslate/indic-chat-mt-small): MIT licence, runs on our own server, and its settings were not tuned.
+
+| Share of 100 complaints found | |
+|---|---|
+| Today | 7% |
+| **Translated first** | **81%** (95% interval 72% to 87%) |
+| Translated first, set rewritten in chat spelling ("nhi", "bhot", "h"; `--chat-spelling`) | 78% (69% to 85%) |
+| The English twins, about the most translation can reach | 90% |
+
+- **No false alarms** in the 20 reviews without a complaint. Of 250 real five-star reviews with an unknown language, 3 were tagged, the same as
+  without translation.
+- **Two other free models did worse:** hinglish-translator-0.6b and hinglish2english-qwen2.5-1.5b (both Apache 2.0) each reached 73%, and the
+  second raised 4 false alarms of 20. NLLB-200 was left out, because its licence forbids commercial use.
+- **It makes mistakes a customer would notice.** "Phone bahut hang hota hai" (the phone freezes) became "The phone is really hungry". So a
+  translation may be used to find the topic, but the original review must be what people see and what counts as evidence.
+- **Only Hindi may be sent to it.** It garbles Spanish and German: of 80 happy reviews, 6 were tagged as complaints, without it 1. Having a word
+  from `HINDI_WORDS` picks out all 120 reviews here, 97 of them in chat spelling, and 95% to 97% of two outside Hinglish sets.
+- **Cost:** 0.1 to 0.2 seconds a review on 2 to 4 processor cores, and 2.2 GB of extra memory, or 1.2 GB in half precision (fast only on newer
+  processors). The free demo host has about 1 GB left (`docs/deployment.md`), so the demo could not run it as it is.
+- **Measured once by hand, not by the script:** the other two models, the five-star reviews, Spanish and German, the outside sets and the memory.
+- **Not shown:** how it does on real Hinglish reviews. The set and the word list have the same AI author.

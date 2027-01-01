@@ -154,7 +154,7 @@ scripts/
   investigate.py                 ask / resume with approve or reject / show
   label_topics.py                Claude-labels passages and sentences (silver labels)
   evaluate_topics.py             tagger evaluation (split, report, mock check)
-  evaluate_hinglish.py           how many complaints are found in mixed Hindi-English reviews
+  evaluate_hinglish.py           how many complaints are found in mixed Hindi-English reviews, also after translation
   train_topic_encoder.py         fine-tune, evaluate, publish the topic encoder
   export_demo_db.sh              pg_dump → deploy/data/cxpilot.dump
   publish_cloud_snapshot.py      dump → pgserver data dir → pgdata.tar.gz → HF dataset
