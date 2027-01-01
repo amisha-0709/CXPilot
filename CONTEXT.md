@@ -45,7 +45,7 @@ Written 27 December 2026, last checked 1 January 2027. For what works today, see
 | Other live connectors (Trustpilot etc.) | Not started |
 | Free public deployment | Live on Streamlit Community Cloud |
 
-There are 149 tests (`pytest`), all passing.
+There are 150 tests (`pytest`), all passing.
 
 ---
 
@@ -139,7 +139,7 @@ backend/
   api/
     main.py                      FastAPI app and all routes (see §11)
     services.py                  background-task wiring
-  tests/                         149 tests (see §13)
+  tests/                         150 tests (see §13)
 
 frontend/streamlit_app.py        7-page web app (calls the API only)
 frontend/assets/                 logo, icon and small CSS additions
@@ -154,6 +154,7 @@ scripts/
   investigate.py                 ask / resume with approve or reject / show
   label_topics.py                Claude-labels passages and sentences (silver labels)
   evaluate_topics.py             tagger evaluation (split, report, mock check)
+  evaluate_hinglish.py           how many complaints are found in mixed Hindi-English reviews
   train_topic_encoder.py         fine-tune, evaluate, publish the topic encoder
   export_demo_db.sh              pg_dump → deploy/data/cxpilot.dump
   publish_cloud_snapshot.py      dump → pgserver data dir → pgdata.tar.gz → HF dataset
@@ -614,7 +615,7 @@ There are 7 pages. The app uses only the API.
 
 ---
 
-## 13. Tests (`backend/tests/`, 149 tests)
+## 13. Tests (`backend/tests/`, 150 tests)
 
 | File | Covers |
 |---|---|

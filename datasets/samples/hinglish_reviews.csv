@@ -1,0 +1,121 @@
+id,topic,also_correct,mostly_hindi,hinglish,english
+H001,stopped_working,,no,"Sirf do mahine chala, phir dead ho gaya.","It ran for only two months, then it went dead."
+H002,stopped_working,,yes,"Pehle sahi chal raha tha, ab bilkul band pad gaya hai.","It was running fine at first, now it has completely shut down."
+H003,stopped_working,,no,15 din use kiya aur product ne kaam karna band kar diya.,I used it for 15 days and the product stopped working.
+H004,stopped_working,,no,Mixer 3 months ke baad stop working ho gaya.,The mixer stopped working after 3 months.
+H005,stopped_working,build_quality,yes,Ek hafte mein hi kharab ho gaya.,It broke within a week.
+H006,dead_on_arrival,stopped_working,no,Box khola to product already damaged tha.,I opened the box and the product was already damaged.
+H007,dead_on_arrival,,yes,Pehle din se hi chalu nahi ho raha.,It has not turned on since day one.
+H008,dead_on_arrival,,no,"Defective piece bheja hai, on hi nahi hota.","They sent a defective piece, it does not even turn on."
+H009,dead_on_arrival,build_quality,yes,Toota hua saman mila.,I received a broken item.
+H010,dead_on_arrival,not_as_described,no,Packing mein charger missing tha.,The charger was missing from the package.
+H011,battery,,no,Battery jaldi khatam ho jati hai.,The battery runs out quickly.
+H012,battery,,no,"Battery backup bahut kam hai, 2 ghante bhi nahi chalti.","Battery backup is very low, it does not even last 2 hours."
+H013,battery,,no,Full charge ke baad bhi battery ek din nahi tikti.,Even after a full charge the battery does not last a day.
+H014,battery,,no,Battery bekar hai.,The battery is useless.
+H015,battery,,no,"Raat ko charge karo, subah tak battery zero ho jati hai.",I charge it at night and by morning the battery is at zero.
+H016,charging,,no,Charging bahut slow hai.,Charging is very slow.
+H017,charging,build_quality,no,"Ab charge hi nahi hota, port loose ho gaya.","It does not charge anymore, the port has become loose."
+H018,charging,,no,Charger lagane par bhi charge nahi le raha.,It is not taking charge even when the charger is plugged in.
+H019,charging,,no,Cable se charging ruk ruk ke hoti hai.,"With the cable, charging keeps stopping and starting."
+H020,charging,,no,Case earbuds ko charge nahi karta.,The case does not charge the earbuds.
+H021,connectivity,,no,Bluetooth baar baar disconnect ho jata hai.,Bluetooth keeps disconnecting.
+H022,connectivity,,no,Phone se connect hi nahi hota.,It does not connect to my phone at all.
+H023,connectivity,,no,Wifi se pair karne mein bahut problem aati hai.,There are a lot of problems pairing it with wifi.
+H024,connectivity,,yes,Thoda door jao to connection toot jata hai.,The connection drops when you go a little away.
+H025,connectivity,,no,Left earbud ka connection kat jata hai.,The left earbud loses its connection.
+H026,noise,,no,Mixer bahut awaaz karta hai.,The mixer makes a lot of noise.
+H027,noise,,no,Fan se khat khat ki awaaz aati hai.,The fan makes a rattling noise.
+H028,noise,,yes,Itna shor karta hai ki baat nahi kar sakte.,It makes so much noise that you cannot talk.
+H029,noise,,no,Motor ki awaaz bahut tez hai.,The motor is very loud.
+H030,noise,,no,Chalu karte hi loud noise aati hai.,There is a loud noise as soon as I switch it on.
+H031,sound_quality,,no,Sound quality bahut kharab hai.,The sound quality is very bad.
+H032,sound_quality,,no,"Bass bilkul nahi hai, awaaz phati hui aati hai.",There is no bass at all and the audio sounds distorted.
+H033,sound_quality,,no,"Mic kharab hai, saamne wale ko awaaz nahi jaati.","The mic is bad, the other person cannot hear me."
+H034,sound_quality,,no,Volume bahut kam hai.,The volume is very low.
+H035,sound_quality,,no,Call pe awaaz clear nahi aati.,The audio is not clear on calls.
+H036,display,,no,Screen pe line aa gayi hai.,A line has appeared on the screen.
+H037,display,performance,no,Display touch kaam nahi karta.,The display touch does not work.
+H038,display,,no,Dhoop mein screen dikhti hi nahi.,The screen is not visible in sunlight.
+H039,display,,no,Screen apne aap blink karti hai.,The screen flickers by itself.
+H040,display,,no,Display ki brightness bahut kam hai.,The display brightness is very low.
+H041,performance,software,no,Phone bahut hang hota hai.,The phone freezes a lot.
+H042,performance,,no,Watch bahut slow chalti hai.,The watch runs very slowly.
+H043,performance,,no,Apne aap restart ho jata hai.,It restarts by itself.
+H044,performance,software,no,App kholte hi atak jata hai.,It gets stuck as soon as I open an app.
+H045,performance,,no,Do din baad hi lag karne laga.,It started lagging after just two days.
+H046,software,performance,no,"App bilkul bekar hai, baar baar crash hoti hai.","The app is completely useless, it crashes again and again."
+H047,software,,no,Update ke baad sab features gayab ho gaye.,After the update all the features disappeared.
+H048,software,,no,App mein data sync nahi hota.,The data does not sync in the app.
+H049,software,,no,App login hi nahi karne deta.,The app does not let me log in.
+H050,software,,no,Naya update aane ke baad watch sahi nahi chal rahi.,The watch does not run properly since the new update.
+H051,comfort_fit,not_as_described,no,"Size bahut chhota hai, fit nahi hota.","The size is too small, it does not fit."
+H052,comfort_fit,,yes,Kaan mein dard hone lagta hai.,My ears start to hurt.
+H053,comfort_fit,,yes,Kaan se baar baar gir jata hai.,It keeps falling out of my ear.
+H054,comfort_fit,,no,"Strap bahut tight hai, haath pe nishan pad jate hain.",The strap is very tight and leaves marks on my hand.
+H055,comfort_fit,,no,Ek ghanta pehno to uncomfortable lagta hai.,It feels uncomfortable after wearing it for an hour.
+H056,build_quality,value,no,"Plastic bahut halka hai, ekdum cheap quality.","The plastic is very thin, really cheap quality."
+H057,build_quality,stopped_working,no,Handle ek mahine mein toot gaya.,The handle broke in one month.
+H058,build_quality,not_as_described,no,Strap ka color utar gaya.,The color came off the strap.
+H059,build_quality,,no,Build quality ghatiya hai.,The build quality is terrible.
+H060,build_quality,,no,Button nikal gaya.,The button came off.
+H061,leaks,,yes,Neeche se paani tapakta hai.,Water drips from the bottom.
+H062,leaks,,no,"Bottle leak karti hai, bag geela ho gaya.","The bottle leaks, my bag got wet."
+H063,leaks,,no,Jar ka dhakkan leak hota hai.,The lid of the jar leaks.
+H064,leaks,,yes,Saara paani bahar aa jata hai.,All the water comes out.
+H065,leaks,,no,Do din mein hi leakage shuru ho gayi.,The leakage started within two days.
+H066,overheating,,no,"Bahut garam ho jata hai, touch bhi nahi kar sakte.",It gets so hot that you cannot even touch it.
+H067,overheating,,no,Charging ke time phone bahut heat hota hai.,The phone gets very hot while charging.
+H068,overheating,,no,Motor se jalne ki smell aati hai.,There is a burning smell from the motor.
+H069,overheating,,no,Plug pighal gaya.,The plug melted.
+H070,overheating,,no,5 minute mein mixer garam ho jata hai.,The mixer gets hot within 5 minutes.
+H071,core_function,,no,Cooler thandi hawa nahi deta.,The cooler does not give cold air.
+H072,core_function,,no,Vacuum kachra khinchta hi nahi.,The vacuum does not pick up any dirt.
+H073,core_function,,no,Mixer theek se grind nahi karta.,The mixer does not grind properly.
+H074,core_function,,no,"Trimmer baal nahi kaat ta, sirf khinchta hai.","The trimmer does not cut hair, it only pulls."
+H075,core_function,stopped_working,no,Geyser paani garam nahi karta.,The water heater does not heat the water.
+H076,accuracy,,no,Step count galat dikhata hai.,It shows the wrong step count.
+H077,accuracy,,no,Heart rate bilkul galat batata hai.,It shows a completely wrong heart rate.
+H078,accuracy,,no,BP machine har baar alag reading deti hai.,The blood pressure machine gives a different reading every time.
+H079,accuracy,,no,Baithe baithe steps badh jate hain.,The steps go up while I am just sitting.
+H080,accuracy,software,no,Sleep tracking sahi nahi hai.,The sleep tracking is not right.
+H081,support_warranty,,no,Customer care phone hi nahi uthate.,Customer care does not even pick up the phone.
+H082,support_warranty,,no,Warranty claim karne par koi jawab nahi mila.,I got no answer when I made a warranty claim.
+H083,support_warranty,,no,"Return nahi le rahe, paisa bhi wapas nahi diya.",They do not accept the return and have not given my money back.
+H084,support_warranty,,no,Service center wale ghuma rahe hain.,The service center keeps giving me the runaround.
+H085,support_warranty,,no,"Complaint kiye 10 din ho gaye, koi solution nahi.",It has been 10 days since I complained and there is no solution.
+H086,setup_usability,,no,Setup karna bahut mushkil hai.,It is very hard to set up.
+H087,setup_usability,,no,Manual mein kuch samajh nahi aata.,The manual is impossible to understand.
+H088,setup_usability,,no,"Buttons confusing hain, samajh nahi aata kaise use kare.","The buttons are confusing, I cannot work out how to use it."
+H089,setup_usability,,no,Install karne mein do ghante lag gaye.,It took two hours to install.
+H090,setup_usability,,no,Saaf karna bahut mushkil hai.,It is very hard to clean.
+H091,not_as_described,,no,"Photo mein kuch aur tha, mila kuch aur.",The photo showed one thing and I got something else.
+H092,not_as_described,,no,"Duplicate product bheja hai, original nahi hai.","They sent a fake product, it is not original."
+H093,not_as_described,dead_on_arrival,no,"Black order kiya tha, blue bhej diya.",I ordered black and they sent blue.
+H094,not_as_described,,no,Description mein waterproof likha hai par hai nahi.,The description says waterproof but it is not.
+H095,not_as_described,,no,Galat item aaya hai.,The wrong item arrived.
+H096,value,,yes,Paisa barbad.,Waste of money.
+H097,value,,no,Itne paise mein isse accha mil jata.,You can get a better one for this much money.
+H098,value,,no,Price ke hisab se bilkul worth it nahi hai.,It is not worth the price at all.
+H099,value,,yes,Bahut mehnga hai.,It is very expensive.
+H100,value,,no,Paisa waste mat karo.,Do not waste your money.
+H101,none,,no,Bahut accha product hai.,It is a very good product.
+H102,none,,no,"Battery backup mast hai, do din chalti hai.","The battery backup is great, it lasts two days."
+H103,none,,no,Sound quality ekdum zabardast.,The sound quality is absolutely brilliant.
+H104,none,,yes,Paisa vasool.,Worth every penny.
+H105,none,,no,"Delivery time pe aayi, product bhi sahi hai.",Delivery was on time and the product is fine too.
+H106,none,,no,Meri wife ko bahut pasand aaya.,My wife liked it a lot.
+H107,none,,no,Charging fast hoti hai aur phone garam nahi hota.,Charging is fast and the phone does not get hot.
+H108,none,,no,Bluetooth turant connect ho jata hai.,Bluetooth connects instantly.
+H109,none,,yes,"Ek saal se chal raha hai, koi dikkat nahi.","It has been running for a year, no trouble."
+H110,none,,no,"Fitting perfect hai, kaan mein dard nahi hota.","The fit is perfect, my ears do not hurt."
+H111,none,,no,Is price mein best hai.,It is the best at this price.
+H112,none,,no,"Awaaz bilkul nahi karta, bahut silent hai.","It makes no noise at all, it is very silent."
+H113,none,,no,Customer care ne turant help ki.,Customer care helped right away.
+H114,none,,no,Screen bahut bright aur clear hai.,The screen is very bright and clear.
+H115,none,,yes,Sabko lena chahiye.,Everyone should buy it.
+H116,none,,no,Setup karna bahut aasan hai.,It is very easy to set up.
+H117,none,,no,"Bilkul leak nahi hoti, bacche ke liye best bottle.","It does not leak at all, the best bottle for kids."
+H118,none,,no,Build quality solid hai.,The build quality is solid.
+H119,none,,no,App easy hai aur steps sahi count karta hai.,The app is easy and it counts steps correctly.
+H120,none,,no,Dusri baar order kiya hai.,I have ordered it a second time.

@@ -143,3 +143,19 @@ The alert's counts, shares, ratio and q-value are passed to the analyst as `STAT
 The run pauses for human approval as usual, and the alert records the investigation id.
 
 **Known gap:** the investigation does not yet receive the alert's baseline numbers, so its analysis cannot speak to the increase itself. Passing the alert statistics into the verified STATS block is planned.
+
+## Reviews that mix Hindi and English (Hinglish)
+Measured with `python scripts/evaluate_hinglish.py` on `datasets/samples/hinglish_reviews.csv`: 100 short complaints, 5 for each topic, and 20
+reviews without a complaint. All are invented, and each has an English twin with the same meaning. The labels were written before the first run.
+
+| Share of 100 complaints | English twin | Hinglish |
+|---|---|---|
+| Found, as imported today (read as English and given the right topic) | **90%** | **7%** (95% interval 3% to 14%) |
+| Read as English at all | 99% | 15% |
+| Given the right topic if every review were read | 90% | 13% |
+
+- **Two things fail, and the topic model is the bigger one.** Labelling Hinglish as English would only lift 7% to 13%, because the model was
+  trained on English. It misses even "Sound quality bahut kharab hai." and "Battery jaldi khatam ho jati hai."
+- **No false alarms as imported today** in the 20 reviews without a complaint. That is few, so the true share could be up to 16%.
+- **What it does not show:** the sentences are short, clear and written by one AI author. Real reviews are messier, so read the gap between the
+  two columns, not the 90%: on real English passages the model finds 66% of complaints (above). A Hindi speaker has not checked the set yet.

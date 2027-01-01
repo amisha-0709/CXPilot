@@ -31,7 +31,8 @@ Checked on 1 January 2027 by cloning the repository into an empty folder, instal
 | A rejected or waiting fix could be reopened and worked on without approval | A fix could be started and closed though nobody approved it | **Fixed** |
 | Some short English reviews were ignored | "Does not fit my phone." now counts as a complaint: 98% of short English complaints are recognised, before 84% (`docs/data_sources.md`). Only for reviews imported from now on: the demo's database still has the old labels | **Fixed**, demo data open |
 | Very short reviews without a clear English word are ignored | "Junk", "Poor quality" | **Open** |
-| Only English is analysed | Hindi reviews are stored but ignored. Reviews that mix Hindi and English are ignored or read as English, and how well that works is not measured | **Open** |
+| Only English is analysed | Of 100 invented complaints that mix Hindi and English, 7 are found; of the same ones in English, 90 (`docs/topics_and_alerts.md`). Reviews in other languages are stored but ignored | **Open** |
+| A CSV import does not say how many reviews it skipped because of their language | A brand with many Hindi reviews could think all is well. The Judge.me import does say it | **Open** |
 | Small products get no alerts | An alert needs about 60 recent reviews and 120 from the year before | By design |
 
 ## Only a demo, or not proven

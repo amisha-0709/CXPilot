@@ -8,11 +8,18 @@ complaint, which hid the planted launch defect (docs/topics_and_alerts.md).
 
 from __future__ import annotations
 
+import csv
+from collections import Counter
+from pathlib import Path
+
 import numpy as np
 import pytest
 
 from backend.connectors.mock import COMPLAINTS, PRAISE
+from backend.intelligence.aspects import TOPIC_KEYS
 from backend.intelligence.topic_tagger import load_tagger
+
+ROOT = Path(__file__).resolve().parents[2]
 
 
 @pytest.fixture(scope="module")
@@ -58,3 +65,12 @@ def test_praise_next_to_a_complaint_does_not_add_topics(model):
     mixed = f"Easy to pair with my phone. Battery easily lasts my whole workday. {complaint} Sound quality is great for the price."
     alone, together = _tags(model, [complaint, mixed])
     assert "charging" in alone and together == alone
+
+
+def test_the_hinglish_set_is_complete():
+    """The set that docs/topics_and_alerts.md reports on: 5 complaints for every topic and 20 reviews without one."""
+    with open(ROOT / "datasets" / "samples" / "hinglish_reviews.csv", encoding="utf-8") as f:
+        rows = list(csv.DictReader(f))
+    assert Counter(r["topic"] for r in rows) == {**dict.fromkeys(TOPIC_KEYS, 5), "none": 20}
+    assert {r["also_correct"] for r in rows} <= {"", *TOPIC_KEYS}
+    assert len({r["id"] for r in rows}) == len({r["hinglish"] for r in rows}) == len(rows)
