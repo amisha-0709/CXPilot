@@ -45,7 +45,7 @@ Written 27 December 2026, last checked 1 January 2027. For what works today, see
 | Other live connectors (Trustpilot etc.) | Not started |
 | Free public deployment | Live on Streamlit Community Cloud |
 
-There are 132 tests (`pytest`), all passing.
+There are 133 tests (`pytest`), all passing.
 
 ---
 
@@ -139,7 +139,7 @@ backend/
   api/
     main.py                      FastAPI app and all routes (see §11)
     services.py                  background-task wiring
-  tests/                         132 tests (see §13)
+  tests/                         133 tests (see §13)
 
 frontend/streamlit_app.py        7-page web app (calls the API only)
 frontend/assets/                 logo, icon and small CSS additions
@@ -613,7 +613,7 @@ There are 7 pages. The app uses only the API.
 
 ---
 
-## 13. Tests (`backend/tests/`, 132 tests)
+## 13. Tests (`backend/tests/`, 133 tests)
 
 | File | Covers |
 |---|---|
@@ -629,6 +629,7 @@ There are 7 pages. The app uses only the API.
 | `test_api.py` | Endpoints, auth, 409s, 503 when the LLM is disabled |
 | `test_judgeme.py` | Judge.me paging, retries, privacy, rejected and unpublished reviews, the sync endpoint |
 | `test_automations.py` | Overdue report, escalation levels, cooldown |
+| `test_running_app.py` | The real API as a server with a stand-in AI: key, import, brands kept apart, approval; all 7 web pages open |
 
 The database tests use a throwaway `cxpilot_test` database.
 

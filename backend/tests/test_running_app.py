@@ -10,11 +10,13 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import socket
 import subprocess
 import sys
 import threading
 import time
+import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from types import SimpleNamespace
 
@@ -108,7 +110,7 @@ def _start_api(folder, db_url: str, **settings: str) -> tuple[subprocess.Popen, 
 def app(tmp_path_factory):
     folder = tmp_path_factory.mktemp("app")
     base = make_url(os.environ.get("TEST_DATABASE_URL", DEFAULT_TEST_URL))
-    url = base.set(database=f"{base.database}_app")
+    url = base.set(database=f"{base.database}_app_{uuid.uuid4().hex[:8]}")  # two runs at once must not meet
     admin = create_engine(base.set(database="postgres"), isolation_level="AUTOCOMMIT")
 
     def sql(*statements: str) -> None:
@@ -165,6 +167,14 @@ def test_nothing_is_readable_without_the_right_key(app):
         assert app.http.get(path).status_code == 200
 
 
+def test_every_route_but_health_needs_the_key(app):
+    routes = [(method, re.sub(r"\{\w+\}", "brand-a", path))
+              for path, methods in app.http.get("/openapi.json").json()["paths"].items() for method in methods]
+    assert len(routes) > 20 and any(m == "post" for m, _ in routes)
+    open_routes = [(m, p) for m, p in routes if httpx.request(m, app.private + p, trust_env=False).status_code != 401]
+    assert open_routes == [("get", "/health")]
+
+
 def test_import_keeps_ratings_1_to_5_and_never_changes_a_stored_review(app):
     first = app.first["brand-a"]
     assert first["inserted"] == 2, first
@@ -202,8 +212,11 @@ def test_ai_claims_are_checked_and_a_person_approves_the_fix_once(app):
     for status in ("approved", "in_progress", "resolved"):
         assert app.http.post(action, json={"to_status": status, "actor": "someone"}).status_code == 409, status
     assert app.http.get(action).json()["status"] == "pending_approval"
-    other = app.http.get(f"/workspaces/brand-b/actions/{detail['action_id']}")
-    assert other.status_code == 404
+    # Another brand sees neither the investigation nor the action, in a list or by its id.
+    for kind, own in (("investigations", inv), ("actions", action)):
+        assert len(app.http.get(f"{ws}/{kind}").json()) == 1
+        assert app.http.get(f"/workspaces/brand-b/{kind}").json() == []
+        assert app.http.get(own.replace("brand-a", "brand-b")).status_code == 404
 
     decision = {"decision": "approve", "reviewer": "lead"}
     assert app.http.post(f"{inv}/decision", json=decision).status_code == 200

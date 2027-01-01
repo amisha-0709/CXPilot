@@ -28,6 +28,7 @@ Checked on 1 January 2027 by cloning the repository into an empty folder, instal
 | AI credit runs out | The user sees a raw "402" error message | **Open** |
 | The online demo sleeps when nobody visits | A prospect may land on a "wake up" page | **Open**, a limit of the free host. Open the link before sharing it |
 | No user accounts | One shared API key at most. Not ready to hold several brands' data online | **Open** |
+| A fix can skip its approval | Through the API (the web app does not offer it), a waiting fix can be rejected, reopened, started and closed while its investigation still waits for a decision | **Open** |
 | Some short English reviews are ignored | "Does not fit my phone." is stored with language "unknown", so it never counts as a complaint | **Open** |
 | Only English is analysed | Hindi and mixed-language reviews are stored but ignored | **Open** |
 | Small products get no alerts | An alert needs about 60 recent reviews and 120 from the year before | By design |

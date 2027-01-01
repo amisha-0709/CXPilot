@@ -16,7 +16,8 @@ Never invent testimonials, customers, numbers or prices. Label sample data as sa
 ## Security
 - **Customers' reviews:** each brand has its own workspace, and nothing may cross it. Never put real reviews in git, in logs or on the public demo.
 - **Keys and store tokens:** only in `.env` or the host's secrets. A Judge.me token is used for one import, and never stored or logged.
-- **The API:** with `CXPILOT_API_KEY` set, every route but `/health` needs it.
+- **The API:** with `CXPILOT_API_KEY` set, every route with data needs it. `/health` and the API's own
+  description (`/docs`, `/openapi.json`) stay open.
 - **Review text is untrusted:** the AI gets it as data, has no tools, and its claims are checked against the reviews and statistics.
 - **Accepted for now:** no user accounts. The public demo has no login and anyone can change it, because it resets on restart. So don't host
   more than one real brand's data online before there are accounts.
@@ -25,8 +26,8 @@ Never invent testimonials, customers, numbers or prices. Label sample data as sa
 ## Commands
 Set up as in `README.md`, steps 1 to 5.
 - `pytest`: runs the tests. Needs Postgres with pgvector. With the database of `compose.yaml`, set
-  `TEST_DATABASE_URL=postgresql+psycopg://cxpilot:cxpilot@127.0.0.1:5433/cxpilot_test` first. Databases with that name, and that name plus
-  `_app`, are deleted and made again, so never point it at real data.
+  `TEST_DATABASE_URL=postgresql+psycopg://cxpilot:cxpilot@127.0.0.1:5433/cxpilot_test` first. The database with that name is deleted and made again,
+  so never point it at real data. Two runs at the same time need two names.
 - `python scripts/load_synthetic.py`: loads the invented sample reviews
 - `uvicorn backend.api.main:app --port 8000` and `streamlit run frontend/streamlit_app.py`: start the API and the web app
 
@@ -41,11 +42,12 @@ with a throwaway database, uses it over HTTP, opens all 7 web pages against it, 
 nothing. Working means: every test passes, and none of that file is skipped.
 
 It holds these rules, and each test was seen to fail when its rule was broken:
-- Nothing but `/health` can be read without the right key.
+- Without the right key, no route but `/health` can be read or changed.
 - A rating outside 1 to 5 is refused, and importing again never adds or changes a stored review.
-- A brand never sees another brand's reviews.
+- A brand never sees another brand's reviews, products, investigations or actions. Alerts and launch reports are not tried here.
 - An AI claim with an invented source or number is removed.
-- Only a person's decision on the investigation approves a fix, and only once.
+- A proposed fix can't be set to approved, started or closed directly, and an investigation is decided only once. Known hole: rejecting
+  and reopening a fix gets around the decision, see `docs/STATUS.md`.
 - The public demo never asks for a store's token.
 
 What you add or fix gets its own step there, through the running program. The pages run without a browser, so look at a changed screen
