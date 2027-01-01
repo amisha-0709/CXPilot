@@ -192,8 +192,10 @@ Run it with `python scripts/evaluate_hinglish.py --translate`.
   | Spanish, French and German reviews (7,467) | 0 |
   | Other languages, 500 texts each, not reviews | Urdu 16, Vietnamese 13, Swahili 7, Italian 3, the other 15 none |
 
-  The words were chosen on the other half of each of these sets. Electronics and appliances were also looked at while choosing, so their number
-  is a little too good. Other languages in Hindi letters, such as Marathi, are taken for Hindi.
+  The words were chosen on other texts from the same sources: PHINC, the English reviews, the Spanish, French and German ones, and the 20
+  languages. COMI-LINGUA was not used for choosing. Our 120 reviews are measured whole. The numbers for electronics and appliances were seen
+  while choosing, so they are a little too good. A brand named with a clear Hindi word ("Mahina") can still make a short English review Hindi.
+  Other languages in Hindi letters, such as Marathi, are taken for Hindi.
 - **False alarms:** none in the 20 reviews without a complaint. That is few, so the true share could be up to 16%. With the setting on the
   model's card (4 beams, slower) it also finds 81, with 1 false alarm.
 - **Two other free models did worse:** hinglish-translator-0.6b and hinglish2english-qwen2.5-1.5b (both Apache 2.0) each reached 73%, with
