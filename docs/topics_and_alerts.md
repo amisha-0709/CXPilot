@@ -144,7 +144,7 @@ The run pauses for human approval as usual, and the alert records the investigat
 
 **Known gap:** the investigation does not yet receive the alert's baseline numbers, so its analysis cannot speak to the increase itself. Passing the alert statistics into the verified STATS block is planned.
 
-## Reviews that mix Hindi and English (Hinglish)
+## Reviews in Hinglish (Hindi and English mixed, or Hindi in English letters)
 Measured with `python scripts/evaluate_hinglish.py` on `datasets/samples/hinglish_reviews.csv`: 100 short complaints, 5 for each topic, and 20
 reviews without a complaint. All are invented, and each has an English twin with the same meaning. The labels were written before the first run.
 
@@ -154,8 +154,12 @@ reviews without a complaint. All are invented, and each has an English twin with
 | Read as English at all | 99% | 15% |
 | Given the right topic if every review were read | 90% | 13% |
 
-- **Two things fail, and the topic model is the bigger one.** Labelling Hinglish as English would only lift 7% to 13%, because the model was
-  trained on English. It misses even "Sound quality bahut kharab hai." and "Battery jaldi khatam ho jati hai."
+- **Two things fail, and both must be fixed.** Reading every review would lift 7% only to 13%, because the topic model was trained on English: it
+  misses even "Sound quality bahut kharab hai." A perfect topic model alone would reach at most 15%, because the rest is never read.
+  Of the 93 misses, 79 fail at both steps.
+- **Other Hinglish text is read as English more often,** about 39% (`docs/data_sources.md`), so 7% may be low for real reviews. The topic model
+  still limits it to about 13%.
 - **No false alarms as imported today** in the 20 reviews without a complaint. That is few, so the true share could be up to 16%.
 - **What it does not show:** the sentences are short, clear and written by one AI author. Real reviews are messier, so read the gap between the
   two columns, not the 90%: on real English passages the model finds 66% of complaints (above). A Hindi speaker has not checked the set yet.
+  A review found two English twins (H007, H050) whose miss can be argued: 92% instead of 90%. The labels stay as written before the first run.
